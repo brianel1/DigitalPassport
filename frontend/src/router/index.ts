@@ -20,6 +20,12 @@ const AdminDashboardPage = () => import('@/pages/admin/AdminDashboardPage.vue')
 const ReviewSubmissionsPage = () => import('@/pages/admin/ReviewSubmissionsPage.vue')
 const ManageAssessmentsPage = () => import('@/pages/admin/ManageAssessmentsPage.vue')
 const ManageUsersPage = () => import('@/pages/admin/ManageUsersPage.vue')
+const NotificationsPage = () => import('@/pages/shared/NotificationsPage.vue')
+const AccountSecurityPage = () => import('@/pages/shared/AccountSecurityPage.vue')
+const BillingPage = () => import('@/pages/student/BillingPage.vue')
+const AdminSettingsPage = () => import('@/pages/admin/AdminSettingsPage.vue')
+const AnalyticsPage = () => import('@/pages/admin/AnalyticsPage.vue')
+const SubscriptionsPage = () => import('@/pages/admin/SubscriptionsPage.vue')
 import { useAuth } from '@/composables/useAuth'
 import { clearFormDrafts } from '@/composables/useFormDraft'
 import { readAuth } from '@/lib/authStorage'
@@ -54,6 +60,9 @@ const router = createRouter({
         { path: 'passport', redirect: '/student/skills-profile' },
         { path: 'jobs', component: JobRecommendationsPage },
         { path: 'cv', component: CvBuilderPage },
+        { path: 'billing', component: BillingPage },
+        { path: 'notifications', component: NotificationsPage },
+        { path: 'security', component: AccountSecurityPage },
       ],
     },
     {
@@ -66,6 +75,11 @@ const router = createRouter({
         { path: 'reviews', component: ReviewSubmissionsPage },
         { path: 'assessments', component: ManageAssessmentsPage },
         { path: 'users', component: ManageUsersPage },
+        { path: 'analytics', component: AnalyticsPage },
+        { path: 'settings', component: AdminSettingsPage },
+        { path: 'subscriptions', component: SubscriptionsPage },
+        { path: 'notifications', component: NotificationsPage },
+        { path: 'security', component: AccountSecurityPage },
       ],
     },
     { path: '/:pathMatch(.*)*', component: NotFoundPage },

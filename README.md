@@ -19,6 +19,64 @@ Skills & Career is the temporary product descriptor while the team chooses a fin
 
 The application uses saved user records, actual provider listings and local Ollama. Temporary QA accounts are removed after verification; the explicitly fictional demo student is retained for development testing. Setup instructions and practical limits are documented below. Personal planning notes and generated QA reports are kept locally and excluded from Git.
 
+## Notifications, Free/Pro plans and AI provider — 7 December 2026
+
+- **Notifications:** every important event creates a bell entry, a real-time push (Laravel Reverb) and an e-mail. Students and administrators have a bell in the header, toasts for new items and a **Notifications** page (filter, mark read, delete, e-mail on/off).
+- **Events covered:** registration (student welcome + admin alert), skill/project/certificate submitted or resubmitted (admins + student), review verified/needs changes, assessment result, new assessment published (all students), account suspended/activated, profile link created, CV created/organised/reviewed, job matches updated, daily AI limit reached, Pro activated/cancellation scheduled/resumed/ended/renewed/payment failed (student + admins), AI provider failing and job source refresh failing (admins, rate-limited) and AI settings changed (other admins).
+- **Plans:** Free and Pro have the same features. The difference is the daily number of AI requests (Navi message, CV creation, CV organisation, CV review, job search). Administrators set both limits under **AI & plan settings** (0 = unlimited; administrators are never limited). Usage resets at midnight Malaysia time.
+- **Payments:** Stripe Checkout in test mode (subscription, RM15/month by default). Students upgrade, cancel at period end, resume or open the Stripe portal from **Plan & billing**. Administrators see subscribers and events under **Subscriptions** and can grant/remove Pro manually for demos.
+- **AI provider:** under **AI & plan settings** the administrator chooses **Ollama (local)** or **Antigravity (Google AI plan)**, picks the document and chat models from the models each provider reports live, and tests a model before saving. Changes apply to the next request without restarting anything.
+
+### Added later on 7 December 2026
+
+- **Admin analytics** (`/admin/analytics`): period and programme filters; tabs for overview, evidence, skills (job-market demand compared with verified students), assessments, programmes and engagement; rule-based "going well / needs attention" statements. **Export PDF report** produces an A4 report with selectable sections. Figures and the PDF share `AnalyticsService`.
+- **Password and security** (`/student/security`, `/admin/security`): change password from the account menu or the sidebar account row. Other devices are signed out and a notification is sent.
+- **Interface:** icons come from [Phosphor Icons](https://phosphoricons.com) through `frontend/src/lib/icons.ts`. Action messages are pop-up toasts coloured by outcome, pages reload their data after changes, and button colours follow function (green save/submit, red delete/cancel, amber step back, blue open/search).
+- **Job search:** "developer" matches software roles only (no laser, CNC or property-developer roles), and the source filter lists every collected source with its match count.
+
+### How the Antigravity provider works
+
+The backend runs the installed Antigravity CLI (`%USERPROFILE%\.gemini\bin\agy.exe`) in its documented [headless mode](https://antigravity.google/docs/cli/headless) with `--input-format stream-json --output-format stream-json --sandbox` from an empty folder (`backend/storage/app/ai-workspace`). Requests therefore use the Google AI plan that is signed in on this computer; the application never reads or copies the Antigravity login token. Models are detected with `agy models`. The model name includes its thinking level (for example `gemini-4-hydrogen-medium`). Each request's Antigravity conversation is deleted afterwards so the IDE history stays clean. A request usually takes 5–15 seconds.
+
+Requirements: Antigravity installed and signed in once in an interactive `agy` session, and `php artisan serve` running under the same Windows user. Set `ANTIGRAVITY_CLI` in `backend/.env` only if `agy.exe` is elsewhere. Because requests consume the personal plan quota of the signed-in account, use this provider for local development and demonstrations. When `ollama serve` is stopped, the Ollama card simply shows no models.
+
+### Services to run after this update
+
+Open separate **cmd** windows in `backend` (MySQL in XAMPP must be running):
+
+```cmd
+php artisan serve --port=8000
+php artisan queue:work
+php artisan reverb:start
+```
+
+and `npm run dev` in `frontend`. `queue:work` sends e-mails and real-time pushes; without it the bell still updates (it also checks every 45 seconds) but e-mails wait in the `jobs` table until a worker runs. `reverb:start` is the WebSocket server on port 8080; without it the bell falls back to periodic checks. Run `php artisan migrate` once for the new tables (`app_settings`, `ai_usages`, `notifications`, `subscription_events`) and user columns. No data is deleted.
+
+### E-mail (any SMTP provider)
+
+Laravel sends through any SMTP server. Set these in `backend/.env`, then run `php artisan config:clear` and restart `queue:work`:
+
+```env
+MAIL_MAILER=smtp
+MAIL_HOST=smtp.gmail.com
+MAIL_PORT=587
+MAIL_SCHEME=null
+MAIL_USERNAME=your.address@gmail.com
+MAIL_PASSWORD=your-16-character-app-password
+MAIL_FROM_ADDRESS=your.address@gmail.com
+MAIL_FROM_NAME="Skills & Career"
+```
+
+Gmail requires 2-Step Verification and an [App Password](https://myaccount.google.com/apppasswords) (about 500 messages/day). Other providers (Outlook, Brevo, Mailtrap Live with your own domain, etc.) only need different host/port/credentials. `MAIL_MAILER=log` writes e-mails to `storage/logs/laravel.log` instead of sending them. `FRONTEND_URL` controls the links in e-mails and Stripe redirects.
+
+### Stripe test mode
+
+1. Create a free Stripe account and copy the **test** secret key (`sk_test_...`) from Developers → API keys into `STRIPE_SECRET` (and the publishable key into `STRIPE_KEY`). Optional: `STRIPE_PRO_AMOUNT` in sen (default 1500) and `STRIPE_CURRENCY` (default `myr`), or an existing recurring price ID in `STRIPE_PRO_PRICE`.
+2. Run `php artisan config:clear`.
+3. Upgrade from **Plan & billing** and pay with card `4242 4242 4242 4242`, any future date and any CVC. Pro activates when the browser returns from Checkout, even without webhooks.
+4. Optional, for renewals/cancellations made in Stripe itself: install the [Stripe CLI](https://docs.stripe.com/stripe-cli), run `stripe listen --forward-to localhost:8000/api/stripe/webhook`, and put the printed `whsec_...` value in `STRIPE_WEBHOOK_SECRET`.
+5. Optional: save the customer portal settings once at Stripe → Settings → Billing → Customer portal to enable **Payment details**.
+
 ## Create / upload CV and Navi
 
 Open **Create / upload CV** in the student workspace. Choose **Create a CV**, name the document and confirm to start from verified records, or **Upload your CV** and enter its name before importing. Opening the create dialog does not create a record. **Save name** renames the selected document without making another version; documents are ordered from v1 upward. Uploaded claims remain separate from verified skills.
@@ -77,6 +135,10 @@ A terminal prefix such as `(.venv-ocr)` means that terminal has activated a Pyth
 In **Skills profile**, select the sections, preview them, choose a 1-, 7- or 30-day lifetime, then create the link/QR. Nothing is public before this action. Name is included; email, phone, student ID and private evidence files are excluded. The public view reads current eligible records and stops working after expiry, revocation or account suspension. Revoke a link from the same panel. A localhost URL only works on the same machine; sharing with another device requires the deployed/reachable site URL.
 
 ## Job Listing Strategy
+
+**Sources added on 7 December 2026.** Four public remote-job feeds that publish JSON/RSS for reuse without an API key: [Remote OK](https://remoteok.com), [Jobicy](https://jobicy.com) (APAC feed), [Himalayas](https://himalayas.app) (worldwide roles) and [We Work Remotely](https://weworkremotely.com). Only roles whose listed locations include Malaysia, Asia/APAC, worldwide or anywhere are kept; titles restricted to another country (for example "| Spain | Remote" or "US only") are excluded. Every result links back to the source page, and Malaysian sources rank first at equal fit. The optional [Careerjet publisher API](https://www.careerjet.com.my/partners/api) (Malaysia locale, free key in `CAREERJET_API_KEY`) and the existing optional Jooble API now cover the same broad career queries as the public sources during a scheduled sync. The **Job source** filter lists every collected source with the number of matches for the current search, so a source with no match shows `(0)` instead of disappearing.
+
+**Sources checked and not used:** Glassdoor, Indeed, JobStreet, FastJobs and the Jooble website return HTTP 403 to servers; GrabJobs answers server clients with a Cloudflare bot challenge; LinkedIn's robots.txt disallows all crawlers; Foundit and MYFutureJobs load results through private APIs or require sign-in; Wobb mirrors Hiredly's listings; Kalibrr's Malaysia page lists mainly Philippine roles. The application does not bypass bot protection, logins or robots rules.
 
 The new Malaysia sources read public HTML already delivered by [Hiredly](https://my.hiredly.com/jobs), [Jobstore](https://www.jobstore.com/my/jobs/q-software.html), [Ricebowl](https://www.ricebowl.my/jobsearch/software-jobs) and [Maukerja](https://www.maukerja.my/en/jobsearch/software-jobs). They do not call those sites' private APIs or require API keys. A real sync on **16 November 2026** produced **1,000 catalogue results after eligibility and duplicate checks**. Counts change with availability and user filters; the interface reads the current count from the database.
 
@@ -139,7 +201,9 @@ The requested [UI UX Pro Max skill](https://github.com/nextlevelbuilder/ui-ux-pr
 | Backend | Laravel (PHP) REST API with Sanctum authentication |
 | Database | MySQL |
 | Frontend | Vue 3, Tailwind CSS, and shadcn-vue |
-| AI service | Ollama with a Qwen model, with a verified profile fallback when the local model is unavailable |
+| AI service | Ollama (local) or the Antigravity CLI (signed-in Google AI plan), chosen by the administrator, with a verified profile fallback |
+| Notifications | Laravel Notifications: database, e-mail (SMTP) and Laravel Reverb WebSockets |
+| Payments | Stripe Checkout subscriptions (test mode) |
 | Job sources | Hiredly, Jobstore, Ricebowl and Maukerja public HTML; existing Remotive feed; optional Jooble API; JobStreet external search while server access is restricted |
 
 ## Repository Structure
@@ -256,7 +320,7 @@ SQL snapshots are versioned under `backend/database/sql/` so teammates receive t
 - [database_clean.sql](backend/database/sql/database_clean.sql): schema plus migration metadata.
 - [database_with_data.sql](backend/database/sql/database_with_data.sql): the same schema, two authored assessments (20 questions) and **one explicitly fictional demo student**, `demo@utem.edu.my` / `demo123`.
 
-The demo includes a complete profile, 16 verified demo skills, three projects, two certificates, two completed assessments with answers, search preferences and a general CV. No job listings, matches, recommendation runs, tokens or real personal data are exported. Both snapshots cover 35 tables and 14 migrations. They contain `DROP TABLE` statements targeting `digitalpassport` and are for a fresh disposable database only. Import **one** snapshot, not both. Keep an existing database and run migrations instead. To add the demo without an import: `cd backend`, then `php artisan db:seed --class=DemoStudentSeeder`. Existing demo edits/passwords are preserved on rerun.
+The demo includes a complete profile, 16 verified demo skills, three projects, two certificates, two completed assessments with answers, search preferences and a general CV. No job listings, matches, recommendation runs, tokens or real personal data are exported. Both snapshots cover 39 tables and 17 migrations (including notifications, plans and AI settings). They contain `DROP TABLE` statements targeting `digitalpassport` and are for a fresh disposable database only. Import **one** snapshot, not both. Keep an existing database and run migrations instead. To add the demo without an import: `cd backend`, then `php artisan db:seed --class=DemoStudentSeeder`. Existing demo edits/passwords are preserved on rerun.
 
 For a fresh XAMPP database, run from the project root in CMD:
 

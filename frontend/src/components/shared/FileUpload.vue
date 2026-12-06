@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { Check, FileText, UploadCloud, X } from '@lucide/vue'
+import { Check, FileText, UploadCloud, X } from '@/lib/icons'
 import { Button } from '@/components/ui/button'
 
 const props = withDefaults(defineProps<{
@@ -34,7 +34,7 @@ function clear() { file.value = null; error.value = ''; emit('error', ''); input
   <div class="file-upload" :class="{dragging, selected: !!file, disabled}" @dragover.prevent="!disabled && (dragging = true)" @dragleave.prevent="dragging = false" @drop.prevent="drop">
     <label :for="id" class="block text-sm font-semibold">{{ label }}<span v-if="required" class="ml-1 text-xs font-normal text-muted-foreground">(required)</span></label>
     <div class="upload-body"><span class="upload-icon" aria-hidden="true"><FileText v-if="file" class="size-6" /><UploadCloud v-else class="size-6" /></span><div class="min-w-0 flex-1"><p class="break-words text-sm font-medium">{{ file ? file.name : 'Drop your file here' }}</p><p class="mt-1 text-xs leading-5 text-muted-foreground">{{ file ? `${fileSize} · Ready to attach` : `${formats} · Up to ${maxMb} MB` }}</p><p v-if="file" class="mt-1 flex items-center gap-1 text-xs font-medium text-teal"><Check class="size-3.5" />Selected on this device</p></div></div>
-    <div class="flex flex-wrap items-center gap-2"><div class="upload-picker"><span class="upload-browse"><UploadCloud class="size-4" />{{ file ? 'Change file' : 'Browse files' }}</span><input :id="id" ref="input" type="file" :accept="accept" :disabled="disabled" :aria-label="`${file ? 'Change' : 'Choose'} ${label.toLowerCase()}`" :aria-describedby="`${id}-help${error ? ` ${id}-error` : ''}`" :aria-invalid="!!error" @change="choose(($event.target as HTMLInputElement).files?.[0])" /></div><Button v-if="file" type="button" variant="ghost" size="sm" :disabled="disabled" :aria-label="'Remove selected '+label.toLowerCase()" @click="clear"><X class="size-4" />Remove</Button><span v-if="file" class="text-xs text-muted-foreground">Not uploaded until you submit.</span></div>
+    <div class="flex flex-wrap items-center gap-2"><div class="upload-picker"><span class="upload-browse"><UploadCloud class="size-4" />{{ file ? 'Change file' : 'Browse files' }}</span><input :id="id" ref="input" type="file" :accept="accept" :disabled="disabled" :aria-label="`${file ? 'Change' : 'Choose'} ${label.toLowerCase()}`" :aria-describedby="`${id}-help${error ? ` ${id}-error` : ''}`" :aria-invalid="!!error" @change="choose(($event.target as HTMLInputElement).files?.[0])" /></div><Button v-if="file" type="button" variant="destructive" size="sm" :disabled="disabled" :aria-label="'Remove selected '+label.toLowerCase()" @click="clear"><X class="size-4" />Remove</Button><span v-if="file" class="text-xs text-muted-foreground">Not uploaded until you submit.</span></div>
     <p :id="`${id}-help`" class="mt-3 text-xs leading-5 text-muted-foreground">{{ hint || 'Your selected file stays with this draft while you navigate. After a browser reload, select it again.' }}</p>
     <p v-if="error" :id="`${id}-error`" role="alert" class="mt-3 text-sm font-medium text-destructive">{{ error }}</p>
   </div>

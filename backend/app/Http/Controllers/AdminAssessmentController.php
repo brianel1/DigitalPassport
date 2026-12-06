@@ -96,6 +96,7 @@ class AdminAssessmentController extends Controller
             }
             $assessment->update(['is_published' => !$assessment->is_published]);
         });
+        if ($assessment->is_published) app(\App\Services\Notifier::class)->students('assessment', 'New assessment available', "\"{$assessment->title}\" is now open. Passing it adds evidence to your skills record.", '/student/assessments');
 
         return response()->json([
             'message' => $assessment->is_published ? 'Assessment published.' : 'Assessment unpublished.',

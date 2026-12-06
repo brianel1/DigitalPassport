@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { toast } from '@/composables/useToast'
+import { useAutoRefresh } from '@/composables/useAutoRefresh'
 import { useConfirm } from '@/composables/useConfirm'
 import ListPagination from '@/components/shared/ListPagination.vue'
 import { usePagination } from '@/composables/usePagination'
@@ -7,7 +9,7 @@ import { useFormDraft } from '@/composables/useFormDraft'
 import AppSelect from '@/components/shared/AppSelect.vue'
 import { RouterLink } from 'vue-router'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
-import { Pencil, Plus, Search, Sparkles, Trash2 } from '@lucide/vue'
+import { Pencil, Plus, Search, Sparkles, Trash2 } from '@/lib/icons'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
@@ -24,7 +26,6 @@ const query = ref('')
 const dialogOpen = ref(false)
 const loading = ref(true)
 const submitting = ref(false)
-const error = ref('')
 const {confirmAction}=useConfirm()
 const fileKey=ref(0)
 const form = reactive({ name: '', category: 'programming' as SkillCategory, proficiency: 'beginner' as ProficiencyLevel, description: '', editingId: null as number|null })
@@ -42,11 +43,12 @@ const filteredSkills = computed(() => skills.value.filter((skill) =>
 const {page,items:pagedItems,pageSize}=usePagination(filteredSkills)
 watch(query,()=>{page.value=1})
 const draftStore=useFormDraft('SkillsPage',form)
+useAutoRefresh(async () => { try { skills.value = await getSkills() } catch { /* Keep the current list. */ } })
 onMounted(async () => {
   try {
     skills.value = await getSkills()
   } catch (cause) {
-    error.value = cause instanceof ApiError ? cause.message : 'Skills could not be loaded.'
+    toast.error(cause instanceof ApiError ? cause.message : 'Skills could not be loaded.')
   } finally {
     loading.value = false
   }
@@ -54,14 +56,13 @@ onMounted(async () => {
 
 async function discardDraft() {
   if(!await confirmAction({title:'Discard this draft?',description:'Unsubmitted details in this form will be cleared.',confirmLabel:'Discard draft',destructive:true}))return
-  Object.assign(form,{ name: '', category: 'programming', proficiency: 'beginner', description: '', editingId:null });fileKey.value++;draftStore.clear();error.value=''
+  Object.assign(form,{ name: '', category: 'programming', proficiency: 'beginner', description: '', editingId:null });fileKey.value++;draftStore.clear()
 }
 
 async function submit() {
-  if (!form.name.trim()) { error.value = 'Enter a skill name.'; return }
+  if (!form.name.trim()) { toast.error('Enter a skill name.'); return }
   if (!await confirmAction({title:'Submit this skill for review?',description:'Changes will be submitted for administrator review. Editing a verified skill returns it to pending review.',confirmLabel:'Submit skill'}))return
   submitting.value = true
-  error.value = ''
   try {
     const saved = editingId.value ? await updateSkill(editingId.value, form) : await createSkill(form)
     if (editingId.value) skills.value = skills.value.map((skill) => skill.id === saved.id ? saved : skill)
@@ -71,14 +72,15 @@ async function submit() {
     fileKey.value++
     draftStore.clear()
     dialogOpen.value = false
+    toast.success('Skill submitted for administrator review.')
   } catch (cause) {
-    error.value = cause instanceof ApiError ? cause.message : 'The skill could not be saved.'
+    toast.error(cause instanceof ApiError ? cause.message : 'The skill could not be saved.')
   } finally {
     submitting.value = false
   }
 }
 
-function openAdd() { dialogOpen.value=true;error.value='' }
+function openAdd() { dialogOpen.value=true }
 
 function openEdit(skill: Skill) {
   editingId.value = skill.id
@@ -89,14 +91,13 @@ function openEdit(skill: Skill) {
 async function deleteSkill() {
   if (!deleteTarget.value || submitting.value) return
   submitting.value=true
-  error.value=''
-  error.value = ''
   try {
     await removeSkill(deleteTarget.value.id)
     skills.value = skills.value.filter((skill) => skill.id !== deleteTarget.value?.id)
     deleteTarget.value = null
+    toast.success('Skill deleted.')
   } catch (cause) {
-    error.value = cause instanceof ApiError ? cause.message : 'The skill could not be deleted.'
+    toast.error(cause instanceof ApiError ? cause.message : 'The skill could not be deleted.')
   } finally { submitting.value=false }
 }
 
@@ -113,14 +114,14 @@ function titleCase(value: string) {
         <DialogTrigger as-child><Button @click="openAdd"><Plus class="size-4" /> {{ form.name ? 'Resume skill draft' : 'Add skill' }}</Button></DialogTrigger>
         <DialogContent class="max-h-[90vh] overflow-y-auto content-start sm:max-w-3xl sm:min-h-[34rem] sm:p-8">
           <DialogHeader><DialogTitle>{{ editingId ? 'Edit skill' : 'Add a skill' }}</DialogTitle><DialogDescription>Keep your competency record accurate for administrator review.</DialogDescription></DialogHeader>
-          <form class="space-y-4" @submit.prevent="submit"><p class="text-xs leading-5 text-muted-foreground">Unfinished details are kept in this browser tab until you save.</p><p v-if="error" role="alert" class="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">{{ error }}</p>
+          <form class="space-y-4" @submit.prevent="submit"><p class="text-xs leading-5 text-muted-foreground">Unfinished details are kept in this browser tab until you save.</p>
             <div class="space-y-2"><Label for="skill-name">Skill name</Label><Input id="skill-name" v-model="form.name" required /></div>
             <div class="grid gap-4 sm:grid-cols-2">
               <div class="space-y-2"><Label for="category">Category</Label><AppSelect id="category" v-model="form.category" class="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm" :options='[{"value": "programming", "label": "Programming"}, {"value": "databases", "label": "Databases"}, {"value": "web-development", "label": "Web Development"}, {"value": "cybersecurity", "label": "Cybersecurity"}, {"value": "data-analysis", "label": "Data Analysis"}, {"value": "networking", "label": "Networking"}, {"value": "cloud-computing", "label": "Cloud Computing"}]' /></div>
               <div class="space-y-2"><Label for="proficiency">Proficiency</Label><AppSelect id="proficiency" v-model="form.proficiency" class="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm" :options='[{"value": "beginner", "label": "Beginner"}, {"value": "intermediate", "label": "Intermediate"}, {"value": "advanced", "label": "Advanced"}, {"value": "expert", "label": "Expert"}]' /></div>
             </div>
             <div class="space-y-2"><Label for="description">Description</Label><Textarea id="description" v-model="form.description" rows="7" required /></div>
-            <DialogFooter><Button type="button" variant="ghost" :disabled="submitting" @click="discardDraft">Discard draft</Button><Button type="submit" :disabled="submitting">{{ submitting ? 'Saving...' : editingId ? 'Save changes' : 'Submit skill' }}</Button></DialogFooter>
+            <DialogFooter><Button type="button" variant="destructive" :disabled="submitting" @click="discardDraft">Discard draft</Button><Button type="submit" variant="success" :disabled="submitting">{{ submitting ? 'Saving...' : editingId ? 'Save changes' : 'Submit skill' }}</Button></DialogFooter>
           </form>
         </DialogContent>
       </Dialog>
@@ -128,7 +129,6 @@ function titleCase(value: string) {
 
     <div class="relative max-w-md"><Search class="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" /><Input v-model="query" class="pl-9" placeholder="Search skills" /></div>
 
-    <p v-if="error" role="alert" class="text-sm font-medium text-destructive">{{ error }}</p>
     <p v-if="loading" class="text-sm text-muted-foreground">Loading skills...</p>
     <p v-else-if="filteredSkills.length === 0" class="rounded-xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">{{ query ? 'No skills match your search. Try another keyword.' : 'Add your first skill, then connect it to project or certification evidence.' }}</p>
 
@@ -150,5 +150,5 @@ function titleCase(value: string) {
     </div>
     <ListPagination v-model:page="page" :total="filteredSkills.length" :page-size="pageSize" label="skills" />
   </div>
-  <ConfirmDialog v-model:open="deleteDialogOpen" title="Delete this skill?" description="This skill and its verification status will be removed from your profile." confirm-label="Delete skill" :loading="submitting" :error="error" @confirm="deleteSkill" />
+  <ConfirmDialog v-model:open="deleteDialogOpen" title="Delete this skill?" description="This skill and its verification status will be removed from your profile." confirm-label="Delete skill" :loading="submitting" @confirm="deleteSkill" />
 </template>

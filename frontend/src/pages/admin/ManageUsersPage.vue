@@ -1,11 +1,13 @@
 <script setup lang="ts">
+import { toast } from '@/composables/useToast'
+import { useAutoRefresh } from '@/composables/useAutoRefresh'
 import ListPagination from '@/components/shared/ListPagination.vue'
 import { usePagination } from '@/composables/usePagination'
 
 import ConfirmDialog from '@/components/shared/ConfirmDialog.vue'
 import AppSelect from '@/components/shared/AppSelect.vue'
 import { onMounted, ref, watch } from 'vue'
-import { Ban, CheckCircle2, Eye, Loader2, Search, UserRound } from '@lucide/vue'
+import { Ban, CheckCircle2, Eye, Loader2, Search, UserRound } from '@/lib/icons'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -20,7 +22,6 @@ const search = ref('')
 const status = ref<'all' | 'active' | 'inactive'>('all')
 const programme = ref('all')
 const loading = ref(true)
-const error = ref('')
 const selected = ref<AdminUserSummary | null>(null)
 const actionOpen = ref(false)
 const submitting = ref(false)
@@ -29,10 +30,11 @@ const detailOpen = ref(false)
 const detailLoading = ref(false)
 
 const {page,items:pagedItems,pageSize}=usePagination(users)
-async function loadUsers() {
-  loading.value = true
-  page.value=1
-  error.value = ''
+async function loadUsers(silent = false) {
+  if (!silent) {
+    loading.value = true
+    page.value = 1
+  }
   try {
     const response = await getAdminUsers({
       search: search.value.trim() || undefined,
@@ -42,14 +44,15 @@ async function loadUsers() {
     users.value = response.data
     programmes.value = response.meta.programmes
   } catch (cause) {
-    error.value = cause instanceof ApiError ? cause.message : 'Users could not be loaded.'
+    toast.error(cause instanceof ApiError ? cause.message : 'Users could not be loaded.')
   } finally {
     loading.value = false
   }
 }
 
-onMounted(loadUsers)
-watch([status, programme], loadUsers)
+onMounted(() => loadUsers())
+watch([status, programme], () => loadUsers())
+useAutoRefresh(() => loadUsers(true))
 
 function openStatusAction(user: AdminUserSummary) {
   selected.value = user
@@ -59,12 +62,11 @@ function openStatusAction(user: AdminUserSummary) {
 async function openDetails(user: AdminUserSummary) {
   detailLoading.value = true
   detailOpen.value = true
-  error.value = ''
   try {
     detail.value = await getAdminUser(user.id)
   } catch (cause) {
     detailOpen.value = false
-    error.value = cause instanceof ApiError ? cause.message : 'The student profile could not be loaded.'
+    toast.error(cause instanceof ApiError ? cause.message : 'The student profile could not be loaded.')
   } finally {
     detailLoading.value = false
   }
@@ -73,14 +75,14 @@ async function openDetails(user: AdminUserSummary) {
 async function confirmStatusChange() {
   if (!selected.value) return
   submitting.value = true
-  error.value = ''
   try {
     const user = selected.value
     const response = await updateAdminUserStatus(user.id, !user.isActive)
     users.value = users.value.map((item) => item.id === user.id ? response.user : item)
     actionOpen.value = false
+    toast.success(response.message)
   } catch (cause) {
-    error.value = cause instanceof ApiError ? cause.message : 'The account status could not be changed.'
+    toast.error(cause instanceof ApiError ? cause.message : 'The account status could not be changed.')
   } finally {
     submitting.value = false
   }
@@ -98,22 +100,21 @@ function formatDate(value: string) {
       <p class="mt-1 text-muted-foreground">Review student accounts and control their access to the portal.</p>
     </div>
 
-    <Card>
+    <Card class="py-0">
       <CardContent class="grid gap-3 p-4 md:grid-cols-[1fr_180px_220px_auto]">
         <div class="relative">
           <Search class="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input v-model="search" class="pl-9" placeholder="Search name, email or matric number" @keyup.enter="loadUsers" />
+          <Input v-model="search" class="pl-9" placeholder="Search name, email or matric number" @keyup.enter="loadUsers()" />
         </div>
         <AppSelect v-model="status" aria-label="Filter by account status" class="h-9 rounded-lg border border-input bg-background px-3 text-sm" :options='[{"value": "all", "label": "All statuses"}, {"value": "active", "label": "Active"}, {"value": "inactive", "label": "Inactive"}]' />
         <AppSelect v-model="programme" aria-label="Filter by programme" :options="[{value:'all',label:'All programmes'},...programmes.map(item=>({value:item,label:item}))]" />
-        <Button variant="outline" @click="loadUsers">Search</Button>
+        <Button variant="outline" @click="loadUsers()">Search</Button>
       </CardContent>
     </Card>
 
-    <p v-if="error" class="text-sm font-medium text-destructive">{{ error }}</p>
     <div v-if="loading" class="flex items-center justify-center py-16 text-muted-foreground"><Loader2 class="mr-2 size-5 animate-spin" /> Loading users...</div>
 
-    <Card v-else>
+    <Card v-else class="pb-0">
       <CardHeader>
         <CardTitle>Student accounts</CardTitle>
         <CardDescription>{{ users.length }} account(s) matched the current filters.</CardDescription>
@@ -142,7 +143,7 @@ function formatDate(value: string) {
 
     <ListPagination v-model:page="page" :total="users.length" :page-size="pageSize" label="records" />
 
-    <ConfirmDialog v-model:open="actionOpen" :title="selected?.isActive ? 'Suspend student account?' : 'Activate student account?'" :description="selected?.isActive ? 'This student will be signed out and cannot log in until their account is activated again.' : 'This student will be allowed to access the portal again.'" :confirm-label="selected?.isActive ? 'Suspend account' : 'Activate account'" :variant="selected?.isActive ? 'destructive' : 'success'" :loading="submitting" :error="error" @confirm="confirmStatusChange"><div v-if="selected" class="rounded-xl border bg-muted/30 p-4"><p class="font-medium">{{ selected.name }}</p><p class="mt-1 text-sm text-muted-foreground">{{ selected.email }}</p></div></ConfirmDialog>
+    <ConfirmDialog v-model:open="actionOpen" :title="selected?.isActive ? 'Suspend student account?' : 'Activate student account?'" :description="selected?.isActive ? 'This student will be signed out and cannot log in until their account is activated again.' : 'This student will be allowed to access the portal again.'" :confirm-label="selected?.isActive ? 'Suspend account' : 'Activate account'" :variant="selected?.isActive ? 'destructive' : 'success'" :loading="submitting" @confirm="confirmStatusChange"><div v-if="selected" class="rounded-xl border bg-muted/30 p-4"><p class="font-medium">{{ selected.name }}</p><p class="mt-1 text-sm text-muted-foreground">{{ selected.email }}</p></div></ConfirmDialog>
 
     <Dialog v-model:open="detailOpen"><DialogContent v-if="detail || detailLoading" class="max-h-[90vh] overflow-y-auto sm:max-w-2xl"><DialogHeader v-if="detail"><DialogTitle>{{ detail.name }}</DialogTitle><DialogDescription>{{ detail.email }} · {{ detail.matricNo || 'No matric number' }} · {{ detail.programme || 'Programme not provided' }}</DialogDescription></DialogHeader><div v-if="detailLoading" class="flex items-center justify-center py-12 text-muted-foreground"><Loader2 class="mr-2 size-5 animate-spin" /> Loading student details...</div><div v-else-if="detail" class="space-y-5"><div class="grid gap-3 sm:grid-cols-4"><div class="rounded-xl border border-border p-3"><p class="text-xs text-muted-foreground">Skills</p><p class="mt-1 text-xl font-semibold">{{ detail.skillsCount }}</p></div><div class="rounded-xl border border-border p-3"><p class="text-xs text-muted-foreground">Projects</p><p class="mt-1 text-xl font-semibold">{{ detail.projectsCount }}</p></div><div class="rounded-xl border border-border p-3"><p class="text-xs text-muted-foreground">Certifications</p><p class="mt-1 text-xl font-semibold">{{ detail.certificationsCount }}</p></div><div class="rounded-xl border border-border p-3"><p class="text-xs text-muted-foreground">Assessments</p><p class="mt-1 text-xl font-semibold">{{ detail.assessmentAttemptsCount }}</p></div></div><div class="rounded-xl border border-border bg-muted/30 p-4"><p class="font-medium">Profile</p><p class="mt-2 text-sm text-muted-foreground">{{ detail.profile?.headline || 'No headline provided.' }}</p><p class="mt-2 text-sm leading-relaxed text-muted-foreground">{{ detail.profile?.bio || 'No professional summary provided.' }}</p><p class="mt-3 text-xs text-muted-foreground">{{ detail.profile?.location || 'Location not provided' }} · {{ detail.profile?.phone || 'Phone not provided' }}</p></div><div><p class="mb-2 font-medium">Skills</p><div class="flex flex-wrap gap-2"><Badge v-for="skill in detail.skills" :key="skill.id" variant="secondary">{{ skill.name }} · {{ skill.proficiency }}</Badge><span v-if="!detail.skills.length" class="text-sm text-muted-foreground">No skills recorded.</span></div></div><div><p class="mb-2 font-medium">Recent assessment attempts</p><div class="space-y-2"><div v-for="attempt in detail.assessmentAttempts.slice(0, 5)" :key="attempt.id" class="flex items-center justify-between rounded-lg border border-border px-3 py-2 text-sm"><span>{{ attempt.assessmentTitle || 'Assessment' }}</span><span class="text-muted-foreground">{{ attempt.percentage ?? 0 }}% · {{ attempt.passed ? 'Passed' : 'Not passed' }}</span></div><span v-if="!detail.assessmentAttempts.length" class="text-sm text-muted-foreground">No completed assessments.</span></div></div></div></DialogContent></Dialog>
   </div>

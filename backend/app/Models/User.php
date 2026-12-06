@@ -29,6 +29,12 @@ class User extends Authenticatable
         'is_active',
         'programme',
         'matric_no',
+        'email_notifications',
+        'plan',
+        'subscription_status',
+        'plan_renews_at',
+        'stripe_customer_id',
+        'stripe_subscription_id',
     ];
 
     /**
@@ -52,6 +58,8 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'is_active' => 'boolean',
+            'email_notifications' => 'boolean',
+            'plan_renews_at' => 'datetime',
         ];
     }
 

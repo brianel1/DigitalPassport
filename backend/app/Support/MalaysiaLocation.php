@@ -66,7 +66,7 @@ class MalaysiaLocation
 
     public static function isRemote(?string $location, ?string $workType = null, ?string $source = null): bool
     {
-        return $source === 'remotive' || (bool) preg_match('/remote|worldwide|anywhere|global/i', ($location ?? '').' '.($workType ?? ''));
+        return in_array($source, \App\Services\JobCatalogue::REMOTE_SOURCES, true) || (bool) preg_match('/remote|worldwide|anywhere|global/i', ($location ?? '').' '.($workType ?? ''));
     }
 
     /** @param array<int, string> $values @return array<int, string> */

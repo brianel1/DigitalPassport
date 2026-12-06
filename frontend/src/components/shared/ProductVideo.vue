@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, nextTick } from 'vue'
-import { Pause, Play } from '@lucide/vue'
+import { Pause, Play } from '@/lib/icons'
 
 const video = ref<HTMLVideoElement>()
 const playing = ref(false)

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import SystemHealthPanel from '@/components/shared/SystemHealthPanel.vue'
 import { computed, onMounted, ref } from 'vue'
-import { ArrowRight, BarChart3, CheckCheck, ClipboardCheck, FileText, Loader2, UsersRound, ShieldCheck } from '@lucide/vue'
+import { ArrowRight, BarChart3, CheckCheck, ClipboardCheck, FileText, Loader2, UsersRound, ShieldCheck } from '@/lib/icons'
 import { RouterLink } from 'vue-router'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -14,18 +14,18 @@ const pending = computed(() => reviewItems.value.filter(item => item.status === 
 const maxGrowth = computed(() => Math.max(...adminStats.value.userGrowth.map(item => item.value), 1))
 const totalSubmissionCount = computed(() => Object.values(adminStats.value.submissionCounts).reduce((sum, value) => sum + value, 0))
 const summary = computed(() => [
-  { label: 'Pending reviews', value: adminStats.value.pendingReviews, icon: ClipboardCheck, tone: 'text-warning bg-warning-soft' },
-  { label: 'Active students', value: adminStats.value.activeStudents, icon: UsersRound, tone: 'text-primary bg-accent' },
-  { label: 'Assessment pass rate', value: adminStats.value.assessmentAttempts ? adminStats.value.assessmentPassRate + '%' : '—', icon: CheckCheck, tone: 'text-teal bg-teal-soft' },
-  { label: 'CVs generated', value: adminStats.value.totalCvGenerated, icon: FileText, tone: 'text-primary bg-accent' },
+  { label: 'Pending reviews', value: adminStats.value.pendingReviews, icon: ClipboardCheck, tone: 'text-warning', to: '/admin/reviews', detail: adminStats.value.pendingReviews ? 'Waiting for a decision' : 'Queue is clear' },
+  { label: 'Active students', value: adminStats.value.activeStudents, icon: UsersRound, tone: 'text-primary', to: '/admin/users', detail: adminStats.value.inactiveStudents + ' suspended' },
+  { label: 'Assessment pass rate', value: adminStats.value.assessmentAttempts ? adminStats.value.assessmentPassRate + '%' : '—', icon: CheckCheck, tone: 'text-teal', to: '/admin/assessments', detail: adminStats.value.assessmentAttempts + ' attempts submitted' },
+  { label: 'CVs generated', value: adminStats.value.totalCvGenerated, icon: FileText, tone: 'text-primary', to: '/admin/analytics', detail: adminStats.value.totalRecommendationRuns + ' job searches run' },
 ])
 </script>
 <template>
   <div v-if="loading" role="status" class="flex items-center justify-center gap-3 py-20 text-muted-foreground"><Loader2 class="size-5 animate-spin text-primary" /> Loading your workspace…</div>
   <div v-else class="space-y-7">
     <p v-if="adminError" role="alert" class="rounded-xl bg-destructive/10 p-4 text-sm text-destructive">{{ adminError }} <button class="ml-2 underline" @click="refreshAdminData">Retry</button></p>
-    <div class="flex flex-wrap items-end justify-between gap-4"><div><p class="eyebrow mb-2">Administration</p><h1 class="page-heading">Keep progress moving.</h1><p class="page-intro">Review student evidence and see what's happening across your workspace.</p></div><Button as-child><RouterLink to="/admin/reviews">Open review queue <ArrowRight class="size-4" /></RouterLink></Button></div>
-    <section class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4"><Card v-for="item in summary" :key="item.label"><CardContent class="p-5"><div class="flex items-center justify-between gap-2"><p class="text-sm text-muted-foreground">{{ item.label }}</p><span :class="['flex size-8 shrink-0 items-center justify-center rounded-lg', item.tone]"><component :is="item.icon" class="size-4" /></span></div><p class="mt-4 text-3xl font-semibold tabular-nums">{{ item.value }}</p></CardContent></Card></section>
+    <div class="flex flex-wrap items-end justify-between gap-4"><div><p class="eyebrow mb-2">Administration</p><h1 class="page-heading">Keep progress moving.</h1><p class="page-intro">Review student evidence and see what's happening across your workspace.</p></div><div class="flex flex-wrap gap-2"><Button as-child variant="outline"><RouterLink to="/admin/analytics"><BarChart3 class="size-4" /> View analytics</RouterLink></Button><Button as-child><RouterLink to="/admin/reviews">Open review queue <ArrowRight class="size-4" /></RouterLink></Button></div></div>
+    <section class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Key figures"><RouterLink v-for="item in summary" :key="item.label" :to="item.to" class="stat-card group"><div class="flex items-start justify-between gap-3"><p class="text-[13px] font-medium text-muted-foreground">{{ item.label }}</p><component :is="item.icon" :class="['size-6 shrink-0', item.tone]" weight="duotone" /></div><p class="mt-3 text-[34px] font-semibold leading-none tracking-tight tabular-nums">{{ item.value }}</p><p class="mt-3 flex items-center justify-between gap-2 text-xs text-muted-foreground">{{ item.detail }}<ArrowRight class="size-3.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" /></p></RouterLink></section>
     <RouterLink v-if="adminStats.waitingOverWeek" :to="{path:'/admin/reviews',query:{ageDays:7}}" class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-warning/30 bg-warning-soft p-4 text-sm text-warning"><strong>{{adminStats.waitingOverWeek}} submissions have waited over a week</strong><span>Oldest: {{adminStats.oldestPendingDays}} days · Review now →</span></RouterLink>
     <section class="grid items-start gap-6 xl:grid-cols-[1.5fr_1fr]">
       <Card><CardHeader class="flex flex-row flex-wrap items-center justify-between gap-4"><div><CardTitle>Ready for your review</CardTitle><CardDescription class="mt-2">Submitted work waiting for a decision.</CardDescription></div><Button as-child variant="ghost" size="sm"><RouterLink to="/admin/reviews">View all <ArrowRight class="size-3.5" /></RouterLink></Button></CardHeader><CardContent><div v-if="!pending.length" class="empty-state"><ShieldCheck class="mx-auto size-8 text-teal" /><h3 class="mt-4 font-semibold">The review queue is clear.</h3><p class="mx-auto mt-2 max-w-xs text-sm leading-6 text-muted-foreground">New student submissions will appear here when they are ready for review.</p></div><div v-for="item in pending.slice(0, 5)" :key="item.type + '-' + item.id" class="flex flex-wrap items-center gap-3 border-b py-4 first:pt-0 last:border-0"><div class="min-w-0 flex-1"><p class="text-sm font-semibold">{{ item.title }}</p><p class="mt-1 text-xs text-muted-foreground">{{ item.studentName }} · {{ item.studentMatricNo }}</p></div><Badge variant="secondary">{{ item.type }}</Badge><Button as-child size="sm" variant="outline"><RouterLink :to="{ path: '/admin/reviews', query: { type: item.type, id: item.id } }">Review</RouterLink></Button></div></CardContent></Card>

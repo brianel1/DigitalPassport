@@ -87,6 +87,30 @@ class PublicJobSourcesTest extends TestCase
         $this->assertFalse($catalogue->matchesQuery($job,'Java'));
     }
 
+    public function test_developer_search_excludes_non_software_engineering_and_industrial_programmer_roles(): void
+    {
+        $catalogue = app(JobCatalogue::class);
+        $match = fn (string $title, array $skills = []) => $catalogue->matchesQuery(new JobListing(['title' => $title, 'required_skills' => $skills]), 'developer');
+
+        $this->assertFalse($match('Senior Engineer UPD Laser Marking and Singulation', ['Communication']));
+        $this->assertFalse($match('Mechanical Engineer'));
+        $this->assertFalse($match('CNC Programmer', ['Communication']));
+        $this->assertFalse($match('PLC Programmer'));
+        $this->assertFalse($match('Electrical Engineer'));
+        $this->assertFalse($match('Data Engineer'));
+        $this->assertFalse($match('ARCHITECT (PROPERTY DEVELOPER)'));
+        $this->assertFalse($match('Business Development Manager (Property Developer)'));
+        $this->assertFalse($match('System Engineer'));
+
+        $this->assertTrue($match('Junior Backend Developer'));
+        $this->assertTrue($match('Software Engineer'));
+        $this->assertTrue($match('Full Stack Engineer'));
+        $this->assertTrue($match('DevOps Engineer'));
+        $this->assertTrue($match('PHP Programmer'));
+        $this->assertTrue($match('Programmer', ['Laravel', 'MySQL']));
+        $this->assertTrue($match('COBOL / AS400 Developer'));
+    }
+
     public function test_blocked_jobstreet_is_reported_and_other_public_sources_continue(): void
     {
         config(['services.public_jobs.sources'=>['jobstreet','ricebowl'],'services.public_jobs.pages'=>1,'services.public_jobs.detail_limit'=>0]);

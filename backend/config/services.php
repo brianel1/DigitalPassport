@@ -40,8 +40,19 @@ return [
         'url' => env('JOOBLE_API_URL', 'https://my.jooble.org/api'),
     ],
 
+    // Careerjet publisher API (Malaysia). Free key from https://www.careerjet.com.my/partners
+    'careerjet' => [
+        'key' => env('CAREERJET_API_KEY'),
+        'user_ip' => env('CAREERJET_USER_IP', '127.0.0.1'),
+    ],
+
     'remotive' => [
         'url' => env('REMOTIVE_API_URL', 'https://remotive.com/api/remote-jobs'),
+    ],
+
+    // Public remote-job feeds (no API key). Only roles open to Malaysia, Asia/APAC or worldwide are kept.
+    'remote_feeds' => [
+        'sources' => ['remoteok', 'jobicy', 'himalayas', 'weworkremotely'],
     ],
 
     'public_jobs' => [
@@ -61,6 +72,30 @@ return [
         'chat_model' => env('OLLAMA_CHAT_MODEL'),
         'timeout' => env('OLLAMA_TIMEOUT', 90),
         'keep_alive' => env('OLLAMA_KEEP_ALIVE', '30m'),
+    ],
+
+    // Default provider before an administrator saves AI settings: ollama or antigravity.
+    'ai' => ['provider' => env('AI_PROVIDER', 'ollama')],
+
+    'antigravity' => [
+        'binary' => env('ANTIGRAVITY_CLI'),
+        'model' => env('ANTIGRAVITY_MODEL', 'gemini-4-hydrogen-medium'),
+        'chat_model' => env('ANTIGRAVITY_CHAT_MODEL'),
+        'timeout' => env('ANTIGRAVITY_TIMEOUT', 180),
+    ],
+
+    'stripe' => [
+        'key' => env('STRIPE_KEY'),
+        'secret' => env('STRIPE_SECRET'),
+        'webhook_secret' => env('STRIPE_WEBHOOK_SECRET'),
+        'pro_price' => env('STRIPE_PRO_PRICE'),
+        'pro_amount' => (int) env('STRIPE_PRO_AMOUNT', 1500),
+        'currency' => env('STRIPE_CURRENCY', 'myr'),
+    ],
+
+    'plans' => [
+        'free_daily_ai' => (int) env('PLAN_FREE_DAILY_AI', 20),
+        'pro_daily_ai' => (int) env('PLAN_PRO_DAILY_AI', 300),
     ],
 
     'ocr' => ['python' => env('OCR_PYTHON')],

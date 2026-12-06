@@ -1,10 +1,32 @@
--- Skills & Career schema snapshot, 17 November 2026.
+-- Skills & Career schema snapshot, 7 December 2026.
 -- FRESH installations only. Existing installations: php artisan migrate.
 -- Contains one explicitly fictional demo student; no real user data, tokens, jobs or matches.
 SET NAMES utf8mb4;
 SET FOREIGN_KEY_CHECKS = 0;
 CREATE DATABASE IF NOT EXISTS `digitalpassport` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE `digitalpassport`;
+
+DROP TABLE IF EXISTS `ai_usages`;
+CREATE TABLE `ai_usages` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `user_id` bigint(20) unsigned NOT NULL,
+  `used_on` date NOT NULL,
+  `count` int(10) unsigned NOT NULL DEFAULT 0,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `ai_usages_user_id_used_on_unique` (`user_id`,`used_on`),
+  CONSTRAINT `ai_usages_user_id_foreign` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+DROP TABLE IF EXISTS `app_settings`;
+CREATE TABLE `app_settings` (
+  `key` varchar(120) NOT NULL,
+  `value` text DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`key`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 DROP TABLE IF EXISTS `assessment_answers`;
 CREATE TABLE `assessment_answers` (
@@ -375,6 +397,20 @@ CREATE TABLE `migrations` (
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+DROP TABLE IF EXISTS `notifications`;
+CREATE TABLE `notifications` (
+  `id` char(36) NOT NULL,
+  `type` varchar(255) NOT NULL,
+  `notifiable_type` varchar(255) NOT NULL,
+  `notifiable_id` bigint(20) unsigned NOT NULL,
+  `data` text NOT NULL,
+  `read_at` timestamp NULL DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `notifications_notifiable_type_notifiable_id_index` (`notifiable_type`,`notifiable_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 DROP TABLE IF EXISTS `passport_exports`;
 CREATE TABLE `passport_exports` (
   `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
@@ -534,6 +570,21 @@ CREATE TABLE `student_visits` (
   CONSTRAINT `student_visits_user_id_foreign` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+DROP TABLE IF EXISTS `subscription_events`;
+CREATE TABLE `subscription_events` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `user_id` bigint(20) unsigned DEFAULT NULL,
+  `stripe_event_id` varchar(255) DEFAULT NULL,
+  `type` varchar(80) NOT NULL,
+  `summary` varchar(300) DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `subscription_events_stripe_event_id_unique` (`stripe_event_id`),
+  KEY `subscription_events_user_id_foreign` (`user_id`),
+  CONSTRAINT `subscription_events_user_id_foreign` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 DROP TABLE IF EXISTS `system_events`;
 CREATE TABLE `system_events` (
   `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
@@ -562,11 +613,19 @@ CREATE TABLE `users` (
   `remember_token` varchar(100) DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
+  `email_notifications` tinyint(1) NOT NULL DEFAULT 1,
+  `plan` varchar(20) NOT NULL DEFAULT 'free',
+  `subscription_status` varchar(30) DEFAULT NULL,
+  `plan_renews_at` timestamp NULL DEFAULT NULL,
+  `stripe_customer_id` varchar(255) DEFAULT NULL,
+  `stripe_subscription_id` varchar(255) DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `users_email_unique` (`email`),
   UNIQUE KEY `users_matric_no_unique` (`matric_no`),
   KEY `users_role_index` (`role`),
-  KEY `users_is_active_index` (`is_active`)
+  KEY `users_is_active_index` (`is_active`),
+  KEY `users_stripe_customer_id_index` (`stripe_customer_id`),
+  KEY `users_stripe_subscription_id_index` (`stripe_subscription_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 DROP TABLE IF EXISTS `verification_reviews`;
@@ -600,34 +659,37 @@ INSERT INTO `migrations` (`id`,`migration`,`batch`) VALUES (11,'2026_11_15_12000
 INSERT INTO `migrations` (`id`,`migration`,`batch`) VALUES (12,'2026_11_15_130000_map_authored_assessment_skills',5);
 INSERT INTO `migrations` (`id`,`migration`,`batch`) VALUES (13,'2026_11_16_100000_add_assistant_language',6);
 INSERT INTO `migrations` (`id`,`migration`,`batch`) VALUES (14,'2026_11_16_110000_support_decimal_salary_preferences',7);
+INSERT INTO `migrations` (`id`,`migration`,`batch`) VALUES (15,'2026_12_07_000000_create_app_settings_and_ai_usage',8);
+INSERT INTO `migrations` (`id`,`migration`,`batch`) VALUES (16,'2026_12_07_010000_create_notifications_table',8);
+INSERT INTO `migrations` (`id`,`migration`,`batch`) VALUES (17,'2026_12_07_020000_add_subscription_columns_to_users',8);
 
 -- Authored assessment bank. User, evidence, listing, match and CV records are created by real workflows.
-INSERT INTO `assessments` (`id`,`created_by`,`title`,`skill_names`,`category`,`description`,`time_limit_minutes`,`passing_score`,`is_published`,`created_at`,`updated_at`) VALUES ('1',NULL,'JavaScript Fundamentals','[\"JavaScript\"]','programming','Test JavaScript syntax, functions, arrays, asynchronous work, and browser events.','15','60','1','2026-11-16 19:33:30','2026-11-16 19:33:30');
-INSERT INTO `assessment_questions` (`id`,`assessment_id`,`question`,`options`,`correct_option`,`points`,`position`,`created_at`,`updated_at`) VALUES ('1','1','Which keyword declares a constant in JavaScript?','[\"var\",\"let\",\"const\",\"static\"]','2','1','1','2026-11-16 19:33:30','2026-11-16 19:33:30');
-INSERT INTO `assessment_questions` (`id`,`assessment_id`,`question`,`options`,`correct_option`,`points`,`position`,`created_at`,`updated_at`) VALUES ('2','1','Which method converts a JSON string into an object?','[\"JSON.stringify()\",\"JSON.parse()\",\"JSON.convert()\",\"JSON.decode()\"]','1','1','2','2026-11-16 19:33:30','2026-11-16 19:33:30');
-INSERT INTO `assessment_questions` (`id`,`assessment_id`,`question`,`options`,`correct_option`,`points`,`position`,`created_at`,`updated_at`) VALUES ('3','1','What does the strict equality operator compare?','[\"Value only\",\"Type only\",\"Value and type\",\"Object names\"]','2','1','3','2026-11-16 19:33:30','2026-11-16 19:33:30');
-INSERT INTO `assessment_questions` (`id`,`assessment_id`,`question`,`options`,`correct_option`,`points`,`position`,`created_at`,`updated_at`) VALUES ('4','1','What is the scope of a variable declared with let inside a block?','[\"Global\",\"Function only\",\"Block\",\"Module only\"]','2','1','4','2026-11-16 19:33:30','2026-11-16 19:33:30');
-INSERT INTO `assessment_questions` (`id`,`assessment_id`,`question`,`options`,`correct_option`,`points`,`position`,`created_at`,`updated_at`) VALUES ('5','1','Which array method creates a new array by transforming each element?','[\"forEach()\",\"map()\",\"filter()\",\"push()\"]','1','1','5','2026-11-16 19:33:30','2026-11-16 19:33:30');
-INSERT INTO `assessment_questions` (`id`,`assessment_id`,`question`,`options`,`correct_option`,`points`,`position`,`created_at`,`updated_at`) VALUES ('6','1','What does an async function always return?','[\"A string\",\"A Promise\",\"A callback\",\"An array\"]','1','1','6','2026-11-16 19:33:30','2026-11-16 19:33:30');
-INSERT INTO `assessment_questions` (`id`,`assessment_id`,`question`,`options`,`correct_option`,`points`,`position`,`created_at`,`updated_at`) VALUES ('7','1','Which method prevents the default browser action for an event?','[\"stopPropagation()\",\"preventDefault()\",\"removeEventListener()\",\"dispatchEvent()\"]','1','1','7','2026-11-16 19:33:30','2026-11-16 19:33:30');
-INSERT INTO `assessment_questions` (`id`,`assessment_id`,`question`,`options`,`correct_option`,`points`,`position`,`created_at`,`updated_at`) VALUES ('8','1','What does optional chaining return when a property before ?. is null or undefined?','[\"An exception\",\"false\",\"undefined\",\"An empty object\"]','2','1','8','2026-11-16 19:33:30','2026-11-16 19:33:30');
-INSERT INTO `assessment_questions` (`id`,`assessment_id`,`question`,`options`,`correct_option`,`points`,`position`,`created_at`,`updated_at`) VALUES ('9','1','What happens when one input Promise rejects in Promise.all()?','[\"The combined Promise rejects\",\"The rejected input is ignored\",\"The combined Promise resolves with null\",\"All inputs restart\"]','0','1','9','2026-11-16 19:33:30','2026-11-16 19:33:30');
-INSERT INTO `assessment_questions` (`id`,`assessment_id`,`question`,`options`,`correct_option`,`points`,`position`,`created_at`,`updated_at`) VALUES ('10','1','Which statement about arrow functions is correct?','[\"They bind their own this\",\"They inherit this from the surrounding scope\",\"They cannot return values\",\"They must be asynchronous\"]','1','1','10','2026-11-16 19:33:30','2026-11-16 19:33:30');
-INSERT INTO `assessments` (`id`,`created_by`,`title`,`skill_names`,`category`,`description`,`time_limit_minutes`,`passing_score`,`is_published`,`created_at`,`updated_at`) VALUES ('2',NULL,'SQL and Database Basics','[\"SQL\"]','databases','Assess SQL queries, joins, grouping, keys, filtering, and transactions.','15','60','1','2026-11-16 19:33:30','2026-11-16 19:33:30');
-INSERT INTO `assessment_questions` (`id`,`assessment_id`,`question`,`options`,`correct_option`,`points`,`position`,`created_at`,`updated_at`) VALUES ('11','2','Which statement retrieves rows from a database?','[\"GET\",\"FETCH\",\"SELECT\",\"RETRIEVE\"]','2','1','1','2026-11-16 19:33:30','2026-11-16 19:33:30');
-INSERT INTO `assessment_questions` (`id`,`assessment_id`,`question`,`options`,`correct_option`,`points`,`position`,`created_at`,`updated_at`) VALUES ('12','2','What is the purpose of a primary key?','[\"Sort every query\",\"Identify each row uniquely\",\"Encrypt a table\",\"Join every table\"]','1','1','2','2026-11-16 19:33:30','2026-11-16 19:33:30');
-INSERT INTO `assessment_questions` (`id`,`assessment_id`,`question`,`options`,`correct_option`,`points`,`position`,`created_at`,`updated_at`) VALUES ('13','2','Which clause filters grouped results?','[\"WHERE\",\"HAVING\",\"ORDER BY\",\"LIMIT\"]','1','1','3','2026-11-16 19:33:30','2026-11-16 19:33:30');
-INSERT INTO `assessment_questions` (`id`,`assessment_id`,`question`,`options`,`correct_option`,`points`,`position`,`created_at`,`updated_at`) VALUES ('14','2','Which join keeps every row from the left table even without a match?','[\"INNER JOIN\",\"LEFT JOIN\",\"CROSS JOIN\",\"SELF JOIN\"]','1','1','4','2026-11-16 19:33:30','2026-11-16 19:33:30');
-INSERT INTO `assessment_questions` (`id`,`assessment_id`,`question`,`options`,`correct_option`,`points`,`position`,`created_at`,`updated_at`) VALUES ('15','2','Which clause groups rows before aggregate functions are applied?','[\"GROUP BY\",\"ORDER BY\",\"LIMIT\",\"DISTINCT\"]','0','1','5','2026-11-16 19:33:30','2026-11-16 19:33:30');
-INSERT INTO `assessment_questions` (`id`,`assessment_id`,`question`,`options`,`correct_option`,`points`,`position`,`created_at`,`updated_at`) VALUES ('16','2','Which function counts rows in a result group?','[\"SUM(*)\",\"COUNT(*)\",\"TOTAL(*)\",\"NUMBER(*)\"]','1','1','6','2026-11-16 19:33:30','2026-11-16 19:33:30');
-INSERT INTO `assessment_questions` (`id`,`assessment_id`,`question`,`options`,`correct_option`,`points`,`position`,`created_at`,`updated_at`) VALUES ('17','2','Which clause filters individual rows before grouping?','[\"HAVING\",\"GROUP BY\",\"WHERE\",\"ORDER BY\"]','2','1','7','2026-11-16 19:33:30','2026-11-16 19:33:30');
-INSERT INTO `assessment_questions` (`id`,`assessment_id`,`question`,`options`,`correct_option`,`points`,`position`,`created_at`,`updated_at`) VALUES ('18','2','What does a foreign key normally reference?','[\"A table name\",\"A key in another table\",\"A database password\",\"A query result\"]','1','1','8','2026-11-16 19:33:30','2026-11-16 19:33:30');
-INSERT INTO `assessment_questions` (`id`,`assessment_id`,`question`,`options`,`correct_option`,`points`,`position`,`created_at`,`updated_at`) VALUES ('19','2','Which expression sorts results from highest to lowest value?','[\"ORDER BY score ASC\",\"ORDER BY score DESC\",\"GROUP BY score\",\"WHERE score DESC\"]','1','1','9','2026-11-16 19:33:30','2026-11-16 19:33:30');
-INSERT INTO `assessment_questions` (`id`,`assessment_id`,`question`,`options`,`correct_option`,`points`,`position`,`created_at`,`updated_at`) VALUES ('20','2','What does ROLLBACK do inside a transaction?','[\"Commits pending changes\",\"Undoes uncommitted changes\",\"Deletes the database\",\"Creates a backup\"]','1','1','10','2026-11-16 19:33:30','2026-11-16 19:33:30');
+INSERT INTO `assessments` (`id`,`created_by`,`title`,`skill_names`,`category`,`description`,`time_limit_minutes`,`passing_score`,`is_published`,`created_at`,`updated_at`) VALUES ('1',NULL,'JavaScript Fundamentals','[\"JavaScript\"]','programming','Test JavaScript syntax, functions, arrays, asynchronous work, and browser events.','15','60','1','2026-12-06 17:50:00','2026-12-06 17:50:00');
+INSERT INTO `assessment_questions` (`id`,`assessment_id`,`question`,`options`,`correct_option`,`points`,`position`,`created_at`,`updated_at`) VALUES ('1','1','Which keyword declares a constant in JavaScript?','[\"var\",\"let\",\"const\",\"static\"]','2','1','1','2026-12-06 17:50:00','2026-12-06 17:50:00');
+INSERT INTO `assessment_questions` (`id`,`assessment_id`,`question`,`options`,`correct_option`,`points`,`position`,`created_at`,`updated_at`) VALUES ('2','1','Which method converts a JSON string into an object?','[\"JSON.stringify()\",\"JSON.parse()\",\"JSON.convert()\",\"JSON.decode()\"]','1','1','2','2026-12-06 17:50:00','2026-12-06 17:50:00');
+INSERT INTO `assessment_questions` (`id`,`assessment_id`,`question`,`options`,`correct_option`,`points`,`position`,`created_at`,`updated_at`) VALUES ('3','1','What does the strict equality operator compare?','[\"Value only\",\"Type only\",\"Value and type\",\"Object names\"]','2','1','3','2026-12-06 17:50:00','2026-12-06 17:50:00');
+INSERT INTO `assessment_questions` (`id`,`assessment_id`,`question`,`options`,`correct_option`,`points`,`position`,`created_at`,`updated_at`) VALUES ('4','1','What is the scope of a variable declared with let inside a block?','[\"Global\",\"Function only\",\"Block\",\"Module only\"]','2','1','4','2026-12-06 17:50:00','2026-12-06 17:50:00');
+INSERT INTO `assessment_questions` (`id`,`assessment_id`,`question`,`options`,`correct_option`,`points`,`position`,`created_at`,`updated_at`) VALUES ('5','1','Which array method creates a new array by transforming each element?','[\"forEach()\",\"map()\",\"filter()\",\"push()\"]','1','1','5','2026-12-06 17:50:00','2026-12-06 17:50:00');
+INSERT INTO `assessment_questions` (`id`,`assessment_id`,`question`,`options`,`correct_option`,`points`,`position`,`created_at`,`updated_at`) VALUES ('6','1','What does an async function always return?','[\"A string\",\"A Promise\",\"A callback\",\"An array\"]','1','1','6','2026-12-06 17:50:00','2026-12-06 17:50:00');
+INSERT INTO `assessment_questions` (`id`,`assessment_id`,`question`,`options`,`correct_option`,`points`,`position`,`created_at`,`updated_at`) VALUES ('7','1','Which method prevents the default browser action for an event?','[\"stopPropagation()\",\"preventDefault()\",\"removeEventListener()\",\"dispatchEvent()\"]','1','1','7','2026-12-06 17:50:00','2026-12-06 17:50:00');
+INSERT INTO `assessment_questions` (`id`,`assessment_id`,`question`,`options`,`correct_option`,`points`,`position`,`created_at`,`updated_at`) VALUES ('8','1','What does optional chaining return when a property before ?. is null or undefined?','[\"An exception\",\"false\",\"undefined\",\"An empty object\"]','2','1','8','2026-12-06 17:50:00','2026-12-06 17:50:00');
+INSERT INTO `assessment_questions` (`id`,`assessment_id`,`question`,`options`,`correct_option`,`points`,`position`,`created_at`,`updated_at`) VALUES ('9','1','What happens when one input Promise rejects in Promise.all()?','[\"The combined Promise rejects\",\"The rejected input is ignored\",\"The combined Promise resolves with null\",\"All inputs restart\"]','0','1','9','2026-12-06 17:50:00','2026-12-06 17:50:00');
+INSERT INTO `assessment_questions` (`id`,`assessment_id`,`question`,`options`,`correct_option`,`points`,`position`,`created_at`,`updated_at`) VALUES ('10','1','Which statement about arrow functions is correct?','[\"They bind their own this\",\"They inherit this from the surrounding scope\",\"They cannot return values\",\"They must be asynchronous\"]','1','1','10','2026-12-06 17:50:00','2026-12-06 17:50:00');
+INSERT INTO `assessments` (`id`,`created_by`,`title`,`skill_names`,`category`,`description`,`time_limit_minutes`,`passing_score`,`is_published`,`created_at`,`updated_at`) VALUES ('2',NULL,'SQL and Database Basics','[\"SQL\"]','databases','Assess SQL queries, joins, grouping, keys, filtering, and transactions.','15','60','1','2026-12-06 17:50:00','2026-12-06 17:50:00');
+INSERT INTO `assessment_questions` (`id`,`assessment_id`,`question`,`options`,`correct_option`,`points`,`position`,`created_at`,`updated_at`) VALUES ('11','2','Which statement retrieves rows from a database?','[\"GET\",\"FETCH\",\"SELECT\",\"RETRIEVE\"]','2','1','1','2026-12-06 17:50:00','2026-12-06 17:50:00');
+INSERT INTO `assessment_questions` (`id`,`assessment_id`,`question`,`options`,`correct_option`,`points`,`position`,`created_at`,`updated_at`) VALUES ('12','2','What is the purpose of a primary key?','[\"Sort every query\",\"Identify each row uniquely\",\"Encrypt a table\",\"Join every table\"]','1','1','2','2026-12-06 17:50:00','2026-12-06 17:50:00');
+INSERT INTO `assessment_questions` (`id`,`assessment_id`,`question`,`options`,`correct_option`,`points`,`position`,`created_at`,`updated_at`) VALUES ('13','2','Which clause filters grouped results?','[\"WHERE\",\"HAVING\",\"ORDER BY\",\"LIMIT\"]','1','1','3','2026-12-06 17:50:00','2026-12-06 17:50:00');
+INSERT INTO `assessment_questions` (`id`,`assessment_id`,`question`,`options`,`correct_option`,`points`,`position`,`created_at`,`updated_at`) VALUES ('14','2','Which join keeps every row from the left table even without a match?','[\"INNER JOIN\",\"LEFT JOIN\",\"CROSS JOIN\",\"SELF JOIN\"]','1','1','4','2026-12-06 17:50:00','2026-12-06 17:50:00');
+INSERT INTO `assessment_questions` (`id`,`assessment_id`,`question`,`options`,`correct_option`,`points`,`position`,`created_at`,`updated_at`) VALUES ('15','2','Which clause groups rows before aggregate functions are applied?','[\"GROUP BY\",\"ORDER BY\",\"LIMIT\",\"DISTINCT\"]','0','1','5','2026-12-06 17:50:00','2026-12-06 17:50:00');
+INSERT INTO `assessment_questions` (`id`,`assessment_id`,`question`,`options`,`correct_option`,`points`,`position`,`created_at`,`updated_at`) VALUES ('16','2','Which function counts rows in a result group?','[\"SUM(*)\",\"COUNT(*)\",\"TOTAL(*)\",\"NUMBER(*)\"]','1','1','6','2026-12-06 17:50:00','2026-12-06 17:50:00');
+INSERT INTO `assessment_questions` (`id`,`assessment_id`,`question`,`options`,`correct_option`,`points`,`position`,`created_at`,`updated_at`) VALUES ('17','2','Which clause filters individual rows before grouping?','[\"HAVING\",\"GROUP BY\",\"WHERE\",\"ORDER BY\"]','2','1','7','2026-12-06 17:50:00','2026-12-06 17:50:00');
+INSERT INTO `assessment_questions` (`id`,`assessment_id`,`question`,`options`,`correct_option`,`points`,`position`,`created_at`,`updated_at`) VALUES ('18','2','What does a foreign key normally reference?','[\"A table name\",\"A key in another table\",\"A database password\",\"A query result\"]','1','1','8','2026-12-06 17:50:00','2026-12-06 17:50:00');
+INSERT INTO `assessment_questions` (`id`,`assessment_id`,`question`,`options`,`correct_option`,`points`,`position`,`created_at`,`updated_at`) VALUES ('19','2','Which expression sorts results from highest to lowest value?','[\"ORDER BY score ASC\",\"ORDER BY score DESC\",\"GROUP BY score\",\"WHERE score DESC\"]','1','1','9','2026-12-06 17:50:00','2026-12-06 17:50:00');
+INSERT INTO `assessment_questions` (`id`,`assessment_id`,`question`,`options`,`correct_option`,`points`,`position`,`created_at`,`updated_at`) VALUES ('20','2','What does ROLLBACK do inside a transaction?','[\"Commits pending changes\",\"Undoes uncommitted changes\",\"Deletes the database\",\"Creates a backup\"]','1','1','10','2026-12-06 17:50:00','2026-12-06 17:50:00');
 
 -- FICTIONAL demo student: demo@utem.edu.my / demo123. Development use only.
 -- Includes profile, verified demo records, completed assessments and a general CV. NO jobs or matches.
-INSERT INTO `users` (`id`,`name`,`email`,`password`,`role`,`is_active`,`programme`,`matric_no`,`email_verified_at`,`created_at`,`updated_at`) VALUES ('1','Aina Rahman (Demo)','demo@utem.edu.my','$2y$10$tvsBs4GnUZRUTtLsQuqaOuan2u7uOCfoKvwpzZSFm0zlL9XXPVDWS','student','1','Bachelor of Computer Science (Software Development)','DEMO2026001','2026-11-16 08:00:00','2026-11-16 08:00:00','2026-11-16 08:00:00');
+INSERT INTO `users` (`id`,`name`,`email`,`password`,`role`,`is_active`,`programme`,`matric_no`,`email_verified_at`,`created_at`,`updated_at`) VALUES ('1','Aina Rahman (Demo)','demo@utem.edu.my','$2y$10$DoYiufIOrnUJ9jAMracHveahyWKtZwZ/UMwoS94PWfeoVmphaVRRK','student','1','Bachelor of Computer Science (Software Development)','DEMO2026001','2026-11-16 08:00:00','2026-11-16 08:00:00','2026-11-16 08:00:00');
 INSERT INTO `student_profiles` (`id`,`user_id`,`headline`,`bio`,`phone`,`location`,`expected_graduation_date`,`created_at`,`updated_at`) VALUES ('1','1','Junior full-stack developer | Laravel, Vue and SQL','Fictional demonstration profile. Built accessible booking and inventory applications using Laravel, Vue and SQL; looking for a junior developer role in Malaysia.','+(60) - 123456789','Kuala Lumpur, Malaysia','2027-06-30','2026-11-16 08:00:00','2026-11-16 08:00:00');
 INSERT INTO `skills` (`id`,`user_id`,`name`,`category`,`proficiency`,`description`,`status`,`reviewed_by`,`reviewed_at`,`admin_remarks`,`created_at`,`updated_at`) VALUES ('1','1','JavaScript','web-development','advanced','Demonstrated in the fictional campus application portfolio. Seeded for development testing.','verified',NULL,'2026-11-16 08:00:00','Fictional development fixture, pre-verified for fit-score testing. Not a real qualification.','2026-11-16 08:00:00','2026-11-16 08:00:00');
 INSERT INTO `skills` (`id`,`user_id`,`name`,`category`,`proficiency`,`description`,`status`,`reviewed_by`,`reviewed_at`,`admin_remarks`,`created_at`,`updated_at`) VALUES ('2','1','TypeScript','web-development','advanced','Demonstrated in the fictional campus application portfolio. Seeded for development testing.','verified',NULL,'2026-11-16 08:00:00','Fictional development fixture, pre-verified for fit-score testing. Not a real qualification.','2026-11-16 08:00:00','2026-11-16 08:00:00');

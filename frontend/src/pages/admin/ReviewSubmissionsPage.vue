@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { toast } from '@/composables/useToast'
+import { useAutoRefresh } from '@/composables/useAutoRefresh'
 import EvidencePreview from '@/components/shared/EvidencePreview.vue'
 import ReviewHistory from '@/components/shared/ReviewHistory.vue'
 import type { EvidenceFileSummary } from '@/types'
@@ -11,7 +13,7 @@ import { usePagination } from '@/composables/usePagination'
 import ConfirmDialog from '@/components/shared/ConfirmDialog.vue'
 import AppSelect from '@/components/shared/AppSelect.vue'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
-import { ArrowUpRight, Check, Download, Eye, FileText, Loader2, Search, X } from '@lucide/vue'
+import { ArrowUpRight, Check, Download, Eye, FileText, Loader2, Search, X } from '@/lib/icons'
 import { useRoute } from 'vue-router'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -31,7 +33,6 @@ const dialogOpen = ref(false)
 const confirmOpen = ref(false)
 const loading = ref(true)
 const submitting = ref(false)
-const error = ref('')
 const previewFile=ref<EvidenceFileSummary|null>(null)
 const ageDays=ref(Number(route.query.ageDays)||0)
 const search = ref('')
@@ -44,14 +45,15 @@ useFormDraft('review-remarks',draftRemarks)
 watch(()=>form.remarks,value=>{if(selected.value)draftRemarks.items[selected.value.type+'-'+selected.value.id]=value})
 
 const {page,items:pagedItems,pageSize}=usePagination(reviewItems)
-async function loadReviews() {
-  loading.value = true
-  page.value=1
-  error.value = ''
+async function loadReviews(silent = false) {
+  if (!silent) {
+    loading.value = true
+    page.value = 1
+  }
   try {
     reviewItems.value = await getAdminReviewsFiltered({ status: statusFilter.value, type: typeFilter.value, search: search.value.trim() || undefined,ageDays:ageDays.value||undefined })
   } catch (cause) {
-    error.value = cause instanceof ApiError ? cause.message : 'Submissions could not be loaded.'
+    toast.error(cause instanceof ApiError ? cause.message : 'Submissions could not be loaded.')
   } finally {
     loading.value = false
   }
@@ -62,7 +64,8 @@ onMounted(async () => {
   const item = reviewItems.value.find(item => item.id === Number(route.query.id) && item.type === route.query.type)
   if (item) openReview(item)
 })
-watch([statusFilter, typeFilter, ageDays], loadReviews)
+watch([statusFilter, typeFilter, ageDays], () => loadReviews())
+useAutoRefresh(() => loadReviews(true))
 
 const canVerify = computed(() => {
   if (!selected.value) return false
@@ -72,7 +75,6 @@ const canVerify = computed(() => {
 })
 
 function openReview(item: ReviewItem) {
-  error.value = ''
   selected.value = item
   form.remarks = draftRemarks.items[item.type+'-'+item.id] ?? item.adminRemarks ?? ''
   pendingDecision.value = null
@@ -82,10 +84,9 @@ function openReview(item: ReviewItem) {
 function requestDecision(status: 'verified' | 'rejected') {
   if (!selected.value) return
   if (status === 'rejected' && form.remarks.trim().length < 5) {
-    error.value = 'Add a clear reason before rejecting a submission.'
+    toast.error('Add a clear reason before rejecting a submission.')
     return
   }
-  error.value = ''
   pendingDecision.value = status
   confirmOpen.value = true
 }
@@ -93,15 +94,15 @@ function requestDecision(status: 'verified' | 'rejected') {
 async function confirmDecision() {
   if (!selected.value || !pendingDecision.value) return
   submitting.value = true
-  error.value = ''
   try {
     await updateAdminReview(selected.value, pendingDecision.value, form.remarks)
+    toast.success(pendingDecision.value === 'verified' ? 'Submission verified. The student has been notified.' : 'Update requested. The student has been notified.')
     delete draftRemarks.items[selected.value.type+'-'+selected.value.id]
     confirmOpen.value = false
     dialogOpen.value = false
-    await loadReviews()
+    await loadReviews(true)
   } catch (cause) {
-    error.value = cause instanceof ApiError ? cause.message : 'The review could not be saved.'
+    toast.error(cause instanceof ApiError ? cause.message : 'The review could not be saved.')
   } finally {
     submitting.value = false
   }
@@ -112,7 +113,7 @@ async function downloadFile(file: { id: number; name: string }, source?: { type:
   try {
     await downloadAdminEvidence(source ?? selected.value, file)
   } catch (cause) {
-    error.value = cause instanceof ApiError ? cause.message : 'The evidence file could not be downloaded.'
+    toast.error(cause instanceof ApiError ? cause.message : 'The evidence file could not be downloaded.')
   }
 }
 
@@ -131,19 +132,18 @@ function formatFileSize(size: number) {
   <div class="space-y-6">
     <div><h1 class="page-heading">Review submissions</h1><p class="mt-1 text-muted-foreground">Verify student skills, projects and certification evidence with a clear review trail.</p></div>
 
-    <Card>
+    <Card class="py-0">
       <CardContent class="grid gap-3 p-4 md:grid-cols-2 xl:grid-cols-[1fr_150px_150px_160px_auto]">
-        <div class="relative"><Search class="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" /><Input v-model="search" aria-label="Search submissions" class="pl-9" placeholder="Search student or submission" @keyup.enter="loadReviews" /></div>
+        <div class="relative"><Search class="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" /><Input v-model="search" aria-label="Search submissions" class="pl-9" placeholder="Search student or submission" @keyup.enter="loadReviews()" /></div>
         <AppSelect v-model="statusFilter" aria-label="Filter by review status" class="h-9 rounded-lg border border-input bg-background px-3 text-sm" :options='[{"value": "pending", "label": "Pending"}, {"value": "verified", "label": "Verified"}, {"value": "rejected", "label": "Rejected"}, {"value": "all", "label": "All statuses"}]' />
         <AppSelect v-model="typeFilter" aria-label="Filter by submission type" class="h-9 rounded-lg border border-input bg-background px-3 text-sm" :options='[{"value": "all", "label": "All types"}, {"value": "skill", "label": "Skills"}, {"value": "project", "label": "Projects"}, {"value": "certification", "label": "Certifications"}]' />
-        <AppSelect v-model="ageDays" aria-label="Filter by waiting time" :options="[{value:0,label:'Any waiting time'},{value:3,label:'3+ days'},{value:7,label:'7+ days'},{value:14,label:'14+ days'}]" /><Button variant="outline" @click="loadReviews">Search</Button>
+        <AppSelect v-model="ageDays" aria-label="Filter by waiting time" :options="[{value:0,label:'Any waiting time'},{value:3,label:'3+ days'},{value:7,label:'7+ days'},{value:14,label:'14+ days'}]" /><Button variant="outline" @click="loadReviews()">Search</Button>
       </CardContent>
     </Card>
 
-    <p v-if="error" class="text-sm font-medium text-destructive">{{ error }}</p>
     <div v-if="loading" class="flex items-center justify-center py-16 text-muted-foreground"><Loader2 class="mr-2 size-5 animate-spin" /> Loading submissions...</div>
 
-    <Card v-else>
+    <Card v-else class="pb-0">
       <CardHeader><CardTitle>Submission queue</CardTitle><CardDescription>{{ reviewItems.length }} record(s) match the current filters.</CardDescription></CardHeader>
       <CardContent class="p-0"><div class="overflow-x-auto"><table class="w-full min-w-[820px] text-left text-sm"><thead class="border-y border-border bg-muted/40 text-xs uppercase text-muted-foreground"><tr><th class="px-6 py-3">Student</th><th class="px-6 py-3">Submission</th><th class="px-6 py-3">Type</th><th class="px-6 py-3">Status</th><th class="px-6 py-3 text-right">Action</th></tr></thead><tbody class="divide-y divide-border"><tr v-for="item in pagedItems" :key="`${item.type}-${item.id}`" class="hover:bg-muted/20"><td class="px-6 py-4"><p class="font-medium">{{ item.studentName }}</p><p class="mt-1 text-xs text-muted-foreground">{{ item.studentMatricNo }}</p></td><td class="px-6 py-4"><p class="font-medium">{{ item.title }}</p><p class="mt-1 flex items-center gap-1 text-xs text-muted-foreground"><FileText class="size-3.5" /> {{ item.evidenceFiles.length }} file(s)</p></td><td class="px-6 py-4"><Badge variant="secondary">{{ item.type }}</Badge></td><td class="px-6 py-4"><StatusBadge :status="item.status" /></td><td class="px-6 py-4 text-right"><Button variant="outline" size="sm" @click="openReview(item)"><Eye class="size-4" /> View</Button></td></tr><tr v-if="reviewItems.length === 0"><td colspan="5" class="px-6 py-10 text-center text-muted-foreground">No submissions match the current filters.</td></tr></tbody></table></div></CardContent>
     </Card>
@@ -164,7 +164,7 @@ function formatFileSize(size: number) {
           </section>
           <section class="rounded-xl border bg-background p-5">
             <h3 class="eyebrow mb-4">Review decision</h3><p v-if="'expired' in selected.details && selected.details.expired" class="mb-4 text-sm font-semibold text-destructive">This certificate has expired.</p>
-            <div v-if="selected.status === 'pending'" class="space-y-4"><p class="text-sm leading-6 text-muted-foreground">Check the supporting work, then leave clear feedback for the student.</p><div class="space-y-2"><Label for="remarks">Feedback to the student</Label><Textarea id="remarks" v-model="form.remarks" rows="5" maxlength="2000" placeholder="Explain what is verified or what needs to change." /><p class="text-xs leading-5 text-muted-foreground">At least 5 characters are required when requesting an update.</p></div><p v-if="error" role="alert" class="text-sm text-destructive">{{ error }}</p><Button class="w-full" :disabled="submitting || !canVerify" @click="requestDecision('verified')"><Check class="size-4" /> Verify submission</Button><Button variant="outline" class="w-full text-destructive" :disabled="submitting" @click="requestDecision('rejected')"><X class="size-4" /> Request update</Button></div>
+            <div v-if="selected.status === 'pending'" class="space-y-4"><p class="text-sm leading-6 text-muted-foreground">Check the supporting work, then leave clear feedback for the student.</p><div class="space-y-2"><Label for="remarks">Feedback to the student</Label><Textarea id="remarks" v-model="form.remarks" rows="5" maxlength="2000" placeholder="Explain what is verified or what needs to change." /><p class="text-xs leading-5 text-muted-foreground">At least 5 characters are required when requesting an update.</p></div><Button variant="success" class="w-full" :disabled="submitting || !canVerify" @click="requestDecision('verified')"><Check class="size-4" /> Verify submission</Button><Button variant="destructive" class="w-full" :disabled="submitting" @click="requestDecision('rejected')"><X class="size-4" /> Request update</Button></div>
             <div v-else class="text-sm leading-6"><p class="font-medium">Reviewed by {{ selected.reviewerName || 'Administrator' }}</p><p v-if="selected.reviewedAt" class="mt-1 text-xs text-muted-foreground">{{ new Date(selected.reviewedAt).toLocaleDateString('en-MY') }}</p><p class="mt-4 whitespace-pre-wrap text-muted-foreground">{{ selected.adminRemarks || 'No additional remarks.' }}</p></div>
             <ReviewHistory :items="selected.reviewHistory" />
           </section>
@@ -173,6 +173,6 @@ function formatFileSize(size: number) {
     </Dialog>
 
     <EvidencePreview v-model="previewFile" />
-    <ConfirmDialog v-model:open="confirmOpen" :title="pendingDecision === 'verified' ? 'Verify this submission?' : 'Request an update?'" :description="pendingDecision === 'verified' ? 'This record will become verified and appear as approved portfolio evidence.' : 'This record will be marked as needing an update and the student will see your feedback.'" :confirm-label="pendingDecision === 'verified' ? 'Verify submission' : 'Request update'" :variant="pendingDecision === 'verified' ? 'success' : 'destructive'" :loading="submitting" :error="error" @confirm="confirmDecision"><div v-if="selected" class="rounded-xl border bg-muted/30 p-4"><p class="font-medium">{{ selected.title }}</p><p class="mt-1 text-sm text-muted-foreground">{{ selected.studentName }}</p></div></ConfirmDialog>
+    <ConfirmDialog v-model:open="confirmOpen" :title="pendingDecision === 'verified' ? 'Verify this submission?' : 'Request an update?'" :description="pendingDecision === 'verified' ? 'This record will become verified and appear as approved portfolio evidence.' : 'This record will be marked as needing an update and the student will see your feedback.'" :confirm-label="pendingDecision === 'verified' ? 'Verify submission' : 'Request update'" :variant="pendingDecision === 'verified' ? 'success' : 'destructive'" :loading="submitting" @confirm="confirmDecision"><div v-if="selected" class="rounded-xl border bg-muted/30 p-4"><p class="font-medium">{{ selected.title }}</p><p class="mt-1 text-sm text-muted-foreground">{{ selected.studentName }}</p></div></ConfirmDialog>
   </div>
 </template>

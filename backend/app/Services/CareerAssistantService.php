@@ -11,7 +11,7 @@ use Illuminate\Support\Str;
 
 class CareerAssistantService
 {
-    public function __construct(private readonly OllamaClient $ollama) {}
+    public function __construct(private readonly AiClient $ai) {}
 
     public function reply(User $user, AssistantSession $session, string $message): array
     {
@@ -72,13 +72,13 @@ class CareerAssistantService
             .' Return JSON only: {"answer":"your response","actions":[]}. Do not write URLs or Markdown links inside answer. Actions are optional. Leave actions empty for general advice, learning, definitions, writing, greetings and interviews. Include a link only when the user asks to use a feature. Allowed action keys: '.json_encode($actions);
         $schema=['type'=>'object','required'=>['answer','actions'],'additionalProperties'=>false,'properties'=>['answer'=>['type'=>'string'],'actions'=>['type'=>'array','maxItems'=>2,'items'=>['type'=>'string','enum'=>array_keys($actions)]]]];
         $messages=[['role'=>'system','content'=>$system],...$history,['role'=>'user','content'=>$message]];
-        $response=$this->ollama->generateJson($system,$schema,1000,$messages);
+        $response=$this->ai->generateJson($system,$schema,1000,$messages);
         $answer = is_string($response['answer'] ?? null) ? trim(strip_tags($response['answer'])) : '';
         $guardedFallback=false;
         $userFacts=implode("\n",array_column(array_filter($history,fn($entry)=>$entry['role']==='user'),'content'))."\n".$message;
         if ($answer && $this->unsupportedMetrics($answer,$userFacts, $context)) {
             $messages[0]['content'].=' Your previous attempt added an unsupported metric or duration. Rewrite using only the supplied facts, with no invented numbers. A qualitative description is enough. Do not present fake numbers even as examples.';
-            $retry=$this->ollama->generateJson($system,$schema,700,$messages);
+            $retry=$this->ai->generateJson($system,$schema,700,$messages);
             $replacement=is_string($retry['answer']??null)?trim(strip_tags($retry['answer'])):'';
             if ($replacement && !$this->unsupportedMetrics($replacement,$userFacts,$context)) { $answer=$replacement; $response=$retry; }
             else {
@@ -93,7 +93,7 @@ class CareerAssistantService
                 ? "\n\nNota: Kekalkan \"".implode('", "', $claimed)."\" hanya jika anda boleh tunjukkan cara ia diukur. Penemuduga selalu tanya."
                 : "\n\nNote: keep \"".implode('", "', $claimed)."\" only if you can show how it was measured. Interviewers often ask.";
         }
-        $engine = $guardedFallback ? 'writing-guide' : 'ollama:'.$this->ollama->chatModelName();
+        $engine = $guardedFallback ? 'writing-guide' : $this->ai->engine(true);
         if ($answer === '') {
             $engine = 'platform-guide';
             $answer = $isAdmin

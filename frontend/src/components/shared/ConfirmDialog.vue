@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { TriangleAlert } from '@lucide/vue'
+import { TriangleAlert } from '@/lib/icons'
 import { Button } from '@/components/ui/button'
 import type { ButtonVariants } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -33,7 +33,7 @@ const open = computed({
   set: (value: boolean) => { if (!props.loading) emit('update:open', value) },
 })
 
-const confirmVariant = computed<ButtonVariants['variant']>(() => props.variant ?? (props.destructive ? 'destructive' : 'default'))
+const confirmVariant = computed<ButtonVariants['variant']>(() => props.variant ?? (props.destructive ? 'destructive' : 'success'))
 </script>
 
 <template>

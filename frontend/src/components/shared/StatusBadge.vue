@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Check, Clock3, RotateCcw } from '@lucide/vue'
+import { Check, Clock3, RotateCcw } from '@/lib/icons'
 import { Badge } from '@/components/ui/badge'
 import type { VerificationStatus } from '@/types'
 

@@ -9,7 +9,7 @@ use Illuminate\Support\Str;
 
 class CvGeneratorService
 {
-    public function __construct(private readonly OllamaClient $ollama)
+    public function __construct(private readonly AiClient $ai)
     {
     }
 
@@ -85,7 +85,7 @@ class CvGeneratorService
         $draft = new GeneratedCv(['content' => $content]);
         $draft->setRelation('user', $user)->setRelation('targetJob', $targetJob);
         $analysis = app(CvIntelligenceService::class)->review($draft);
-        $modelName = $writing['written'] ? 'ollama:'.$this->ollama->modelName() : $analysis['engine'];
+        $modelName = $writing['written'] ? $this->ai->engine() : $analysis['engine'];
         return \Illuminate\Support\Facades\DB::transaction(function () use ($user, $content, $source, $targetJob, $title, $analysis, $modelName) {
             $user->newQuery()->whereKey($user->id)->lockForUpdate()->first();
             return $user->generatedCvs()->create([

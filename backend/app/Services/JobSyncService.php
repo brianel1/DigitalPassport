@@ -4,9 +4,11 @@ namespace App\Services;
 
 use App\Contracts\JobProvider;
 use App\Models\JobListing;
+use App\Services\JobProviders\CareerjetJobProvider;
 use App\Services\JobProviders\JoobleJobProvider;
 use App\Services\JobProviders\RemotiveJobProvider;
 use App\Services\JobProviders\PublicHtmlJobProvider;
+use App\Services\JobProviders\RemoteFeedJobProvider;
 use Throwable;
 use Illuminate\Support\Facades\DB;
 
@@ -46,6 +48,7 @@ class JobSyncService
                 $status = str_contains($message,'restricted') || str_contains($message,'browser verification') ? 'blocked' : ($saved ? 'partial' : 'failed');
                 $results[$provider->source()] = ['saved' => $saved, 'error' => $message];
                 DB::table('job_sync_runs')->where('id',$run)->update(['status'=>$status,'message'=>$message,'saved_count'=>$saved,'completed_at'=>now(),'updated_at'=>now()]);
+                if ($status !== 'partial') app(\App\Services\AdminAlerts::class)->jobSyncFailed($provider->source(), $message);
             }
         }
 
@@ -55,6 +58,7 @@ class JobSyncService
     /** @return array<int, JobProvider> */
     public function providers(): array
     {
-        return [...array_map(fn ($name)=>new PublicHtmlJobProvider($name),config('services.public_jobs.sources',[])), app(RemotiveJobProvider::class), app(JoobleJobProvider::class)];
+        return [...array_map(fn ($name)=>new PublicHtmlJobProvider($name),config('services.public_jobs.sources',[])), app(RemotiveJobProvider::class),
+            ...array_map(fn ($name)=>new RemoteFeedJobProvider($name),config('services.remote_feeds.sources',[])), app(JoobleJobProvider::class), app(CareerjetJobProvider::class)];
     }
 }

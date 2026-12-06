@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { toast } from '@/composables/useToast'
 import { computed, onMounted, ref, reactive, watch, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
@@ -15,7 +16,7 @@ import {
   Sparkles,
   Trash2,
   Undo2,
-} from '@lucide/vue'
+} from '@/lib/icons'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import {
@@ -51,6 +52,7 @@ import {
   structureCv,
   updateCv,
   uploadCv,
+  isAiEngine,
 } from '@/lib/api'
 import type { GeneratedCvResponse } from '@/lib/api'
 
@@ -61,8 +63,6 @@ const cv = ref<GeneratedCvResponse | null>(null)
 const versions = ref<GeneratedCvResponse[]>([])
 const loading = ref(true)
 const phase = ref('')
-const error = ref('')
-const notice = ref('')
 const panel = ref<'write' | 'review' | 'source'>('write')
 const showUpload = ref(false)
 const createOpen = ref(false)
@@ -79,7 +79,6 @@ const sourceDirty = computed(() => !!cv.value && sourceText.value !== (cv.value.
 const activeAnalysis = computed(() => cv.value?.analysis)
 const { confirmAction } = useConfirm()
 const editor = ref<InstanceType<typeof CvContentEditor>>()
-const feedback = ref<HTMLElement>()
 const progressStep = ref(0)
 const progressSteps = ref<string[]>([])
 const local = reactive({
@@ -142,14 +141,6 @@ watch([showUpload, createOpen, panel], ([upload, create, view]) => {
     void router.replace({ query })
   }
 })
-async function revealFeedback() {
-  await nextTick()
-  feedback.value?.scrollIntoView({
-    behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
-    block: 'center',
-  })
-  feedback.value?.focus({ preventScroll: true })
-}
 function fingerprint(item: GeneratedCvResponse) {
   return JSON.stringify([item.title, item.content])
 }
@@ -175,7 +166,7 @@ function restoreDraft(id: number) {
     cv.value = normalise(JSON.parse(JSON.stringify(saved.cv)))
     sourceText.value = saved.source
     if (dirty.value || sourceDirty.value)
-      notice.value = 'Your unfinished draft was restored. Save changes when you are ready.'
+      toast.info('Your unfinished draft was restored. Save changes when you are ready.')
   }
 }
 function chooseCv(id: number) {
@@ -185,14 +176,14 @@ function chooseCv(id: number) {
     restoreDraft(id)
     panel.value = 'write'
     applied.value = []
-    error.value = ''
   }
 }
 function problem(cause: unknown) {
-  error.value =
+  toast.error(
     cause instanceof ApiError
       ? cause.message
-      : 'Something interrupted the request. Your draft is kept here; please try again.'
+      : 'Something interrupted the request. Your draft is kept here; please try again.',
+  )
   if (cause instanceof ApiError) {
     const field = Object.keys(cause.fields)[0]
     if (field?.startsWith('content.')) {
@@ -212,8 +203,6 @@ async function work(label: string, action: () => Promise<void>, readable = false
   phase.value = label
   progressStep.value = 0
   progressSteps.value = []
-  error.value = ''
-  notice.value = ''
   try {
     await action()
     if (readable) {
@@ -227,8 +216,13 @@ async function work(label: string, action: () => Promise<void>, readable = false
   } finally {
     phase.value = ''
     taskComplete.value = false
-    await revealFeedback()
   }
+}
+function saveNow() {
+  return work('Saving your changes…', async () => {
+    await saveCurrent()
+    toast.success('CV saved.')
+  })
 }
 async function saveName() {
   if (!cv.value?.title.trim()) return
@@ -238,7 +232,7 @@ async function saveName() {
     const saved = JSON.parse(snapshot.value) as [string, unknown]
     snapshot.value = JSON.stringify([renamed.title, saved[1]])
     cv.value!.title = renamed.title
-    notice.value = 'Document renamed. Your content edits are kept.'
+    toast.success('Document renamed. Your content edits are kept.')
   })
 }
 async function saveCurrent() {
@@ -256,16 +250,15 @@ async function create() {
     panel.value = 'write'
     showUpload.value = false
     applied.value = []
-    notice.value = 'Your draft is ready. Check the details, then ask for an AI review.'
+    toast.success('Your draft is ready. Check the details, then ask for an AI review.')
   })
 }
 function pickFile(value: File) {
-  error.value = ''
   if (!local.importTitle.trim()) local.importTitle = value.name.replace(/\.[^.]+$/, '').slice(0, 160)
 }
 async function importDocument() {
   if (!local.importTitle.trim()) {
-    error.value = 'Give your document a name before importing.'
+    toast.error('Give your document a name before importing.')
     return
   }
   await work(
@@ -279,7 +272,7 @@ async function importDocument() {
       file.value = null
       pasted.value = ''
       applied.value = []
-      notice.value = 'Text extracted. Check it below, then let AI organise it into an editable CV.'
+      toast.success('Text extracted. Check it below, then let AI organise it into an editable CV.')
     },
     true,
   )
@@ -287,7 +280,7 @@ async function importDocument() {
 async function organise() {
   if (!cv.value) return
   if (
-    (cv.value.modelName?.startsWith('ollama:') || dirty.value) &&
+    (isAiEngine(cv.value.modelName) || dirty.value) &&
     !(await confirmAction({
       title: 'Organise this draft again?',
       description:
@@ -303,9 +296,8 @@ async function organise() {
       accept(await structureCv(cv.value!.id, sourceText.value))
       panel.value = 'write'
       applied.value = []
-      notice.value = cv.value?.modelName?.startsWith('ollama:')
-        ? 'AI organised your CV. Compare it with the source and fill any gaps before exporting.'
-        : 'Basic extraction is ready. AI is unavailable or could not structure the document; you can edit it manually or retry from Source text.'
+      if (isAiEngine(cv.value?.modelName)) toast.success('AI organised your CV. Compare it with the source and fill any gaps before exporting.')
+      else toast.warning('Basic extraction is ready. AI is unavailable or could not structure the document; you can edit it manually or retry from Source text.')
     },
     true,
   )
@@ -322,9 +314,8 @@ async function review() {
       accept(await reviewCv(cv.value!.id), true)
       panel.value = 'review'
       applied.value = []
-      notice.value = cv.value?.analysis?.engine.startsWith('ollama:')
-        ? 'Review ready. You choose which suggestions to use.'
-        : 'Document checks are ready. AI suggestions are unavailable right now; you can retry.'
+      if (isAiEngine(cv.value?.analysis?.engine)) toast.success('Review ready. You choose which suggestions to use.')
+      else toast.warning('Document checks are ready. AI suggestions are unavailable right now; you can retry.')
     },
     true,
   )
@@ -349,16 +340,16 @@ function setField(field: string, text: string) {
 }
 function applyRewrite(item: { field: string; original: string; suggested: string }) {
   if (valueAt(item.field) !== item.original) {
-    error.value = 'This text changed after the review. Run a fresh review before applying this suggestion.'
+    toast.error('This text changed after the review. Run a fresh review before applying this suggestion.')
     return
   }
   setField(item.field, item.suggested)
   applied.value.push(item.field)
-  notice.value = 'Suggestion applied to the draft. Save when you are happy with it.'
+  toast.success('Suggestion applied to the draft. Save when you are happy with it.')
 }
 function undo(item: { field: string; original: string; suggested: string }) {
   if (valueAt(item.field) !== item.suggested) {
-    error.value = 'This text has been edited again. Check it in the editor before changing it.'
+    toast.error('This text has been edited again. Check it in the editor before changing it.')
     return
   }
   setField(item.field, item.original)
@@ -368,7 +359,7 @@ async function exportFile(format: 'pdf' | 'word') {
   await work('Saving and preparing your download…', async () => {
     await saveCurrent()
     await downloadCv(cv.value!, format)
-    notice.value = 'Your download is ready.'
+    toast.success('Your download is ready.')
   })
 }
 async function deleteDocument() {
@@ -390,12 +381,12 @@ async function deleteDocument() {
     cv.value = null
     snapshot.value = ''
     if (versions.value[0]) accept(versions.value[0])
-    notice.value = 'CV removed.'
+    toast.success('CV removed.')
   })
 }
 function chat() {
   if (dirty.value) {
-    error.value = 'Save your changes first so Navi can use the latest version.'
+    toast.error('Save your changes first so Navi can use the latest version.')
     return
   }
   openAssistant({
@@ -431,14 +422,9 @@ onMounted(async () => {
         ><p class="page-intro">Start with your story. Leave with a CV you can make your own.</p></div
       ><div v-if="cv" class="flex flex-wrap gap-2"
         ><Button
-          variant="outline"
+          variant="success"
           :disabled="busy"
-          @click="
-            work('Saving your changes…', async () => {
-              await saveCurrent()
-              notice = 'CV saved.'
-            })
-          "
+          @click="saveNow"
           ><Save class="size-4" />{{ dirty ? 'Save changes' : 'Save' }}</Button
         ><DropdownMenu
           ><DropdownMenuTrigger as-child
@@ -449,20 +435,6 @@ onMounted(async () => {
           ></DropdownMenu
         ></div
       ></header
-    >
-    <div ref="feedback" tabindex="-1" class="scroll-mt-24 outline-none"
-      ><p
-        v-if="error"
-        role="alert"
-        class="rounded-xl border border-destructive/20 bg-destructive/10 p-4 text-sm text-destructive"
-        >{{ error }}</p
-      >
-      <p
-        v-if="notice"
-        role="status"
-        class="rounded-xl border border-teal/20 bg-teal-soft p-4 text-sm leading-6 text-teal"
-        >{{ notice }}</p
-      ></div
     >
     <TaskProgress
       :active="busy"
@@ -504,10 +476,10 @@ onMounted(async () => {
               :disabled="busy" /></label
           ><DialogFooter
             ><Button type="button" variant="outline" :disabled="busy" @click="createOpen = false">Cancel</Button
-            ><Button type="submit" :disabled="busy || !local.newTitle.trim()">{{
+            ><Button type="submit" variant="success" :disabled="busy || !local.newTitle.trim()">{{
               busy ? 'Creating…' : 'Create CV'
             }}</Button></DialogFooter
-          ><p v-if="error" role="alert" class="text-sm text-destructive">{{ error }}</p></form
+          ></form
         ></DialogContent
       ></Dialog
     >
@@ -637,7 +609,7 @@ onMounted(async () => {
                   class="min-h-11"
                   @keydown.enter.prevent="saveName"
                 /><Button
-                  variant="outline"
+                  variant="success"
                   :disabled="busy || !cv.title.trim() || cv.title === versions.find((v) => v.id === cv?.id)?.title"
                   @click="saveName"
                   >Save name</Button
@@ -645,7 +617,7 @@ onMounted(async () => {
               ></div
             ><div class="flex items-end gap-2"
               ><Button
-                variant="ghost"
+                variant="destructive"
                 size="icon"
                 :disabled="busy"
                 aria-label="Delete selected CV"
@@ -657,7 +629,7 @@ onMounted(async () => {
               cv.sourceType === 'profile' ? 'Started from verified records' : 'Imported · user-provided information'
             }}</span
             ><span class="text-muted-foreground">{{
-              cv.modelName?.startsWith('ollama:') ? 'AI-assisted draft' : 'Editable draft'
+              isAiEngine(cv.modelName) ? 'AI-assisted draft' : 'Editable draft'
             }}</span
             ><span v-if="dirty" class="text-warning">Draft kept in this tab · not yet saved to your account</span
             ><span v-if="cv.targetJob" class="text-teal"
@@ -822,7 +794,7 @@ onMounted(async () => {
               ><div class="flex flex-wrap items-center justify-between gap-3"
                 ><h3 class="font-heading text-xl">Your next improvements</h3
                 ><span class="text-xs text-muted-foreground">{{
-                  activeAnalysis.engine.startsWith('ollama:')
+                  isAiEngine(activeAnalysis.engine)
                     ? 'AI suggestions · check before using'
                     : 'Document checks · AI unavailable'
                 }}</span></div
@@ -857,7 +829,7 @@ onMounted(async () => {
                   :disabled="busy"
                   @click="undo(item)"
                   ><Undo2 class="size-4" />Undo</Button
-                ><Button v-else variant="outline" size="sm" :disabled="busy" @click="applyRewrite(item)"
+                ><Button v-else variant="success" size="sm" :disabled="busy" @click="applyRewrite(item)"
                   ><Check class="size-4" />Use this wording</Button
                 ></div
               ><div class="mt-5 grid gap-4 md:grid-cols-2"

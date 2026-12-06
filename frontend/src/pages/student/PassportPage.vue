@@ -1,8 +1,9 @@
 <script setup lang="ts">
+import { toast } from '@/composables/useToast'
 import ProfileSharing from '@/components/shared/ProfileSharing.vue'
 import TaskProgress from '@/components/shared/TaskProgress.vue'
 import { computed, onMounted, ref } from 'vue'
-import { Award, BookOpenCheck, CheckCircle2, Download, FolderKanban, IdCard, Loader2, Sparkles } from '@lucide/vue'
+import { Award, BookOpenCheck, CheckCircle2, Download, FolderKanban, IdCard, Loader2, Sparkles } from '@/lib/icons'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -15,8 +16,6 @@ const { skills, projects, certifications, attempts, studentError, refreshStudent
 
 const loading = ref(true)
 const exporting = ref(false)
-const error = ref('')
-
 onMounted(async () => {
   await refreshStudentData()
   loading.value = false
@@ -29,11 +28,10 @@ const passedAttempts = computed(() => {const best=new Map<number,typeof attempts
 
 async function downloadPassport() {
   exporting.value = true
-  error.value = ''
   try {
     await downloadPassportFile()
   } catch (cause) {
-    error.value = cause instanceof ApiError ? cause.message : 'The skills profile could not be downloaded.'
+    toast.error(cause instanceof ApiError ? cause.message : 'The skills profile could not be downloaded.')
   } finally {
     exporting.value = false
   }
@@ -50,7 +48,6 @@ async function downloadPassport() {
       <div><h1 class="page-heading">Skills Profile</h1><p class="mt-1 text-muted-foreground">Your verified skills, supporting work and completed assessments.</p></div>
       <div class="flex flex-wrap gap-2"><ProfileSharing /><Button :disabled="exporting" @click="downloadPassport"><Download class="size-4" /> {{ exporting ? 'Preparing...' : 'Download profile' }}</Button></div>
     </div>
-    <p v-if="error" class="text-sm font-medium text-destructive">{{ error }}</p>
 
     <TaskProgress :active="exporting" title="Preparing your skills profile download…" />
     <article id="skills-profile" class="overflow-hidden rounded-2xl border border-border bg-card shadow-sm">

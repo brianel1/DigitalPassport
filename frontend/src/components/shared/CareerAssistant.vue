@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
-import { ArrowUpRight, MessageCircle, RotateCcw, Send, Languages, Volume2, VolumeX, Pause, Play } from '@lucide/vue'
+import { ArrowUpRight, MessageCircle, RotateCcw, Send, Languages, Volume2, VolumeX, Pause, Play } from '@/lib/icons'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetTitle, SheetDescription, SheetTrigger } from '@/components/ui/sheet'
 import { Textarea } from '@/components/ui/textarea'

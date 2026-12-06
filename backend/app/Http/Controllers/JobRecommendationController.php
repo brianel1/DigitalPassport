@@ -57,6 +57,7 @@ class JobRecommendationController extends Controller
         set_time_limit(150);
         $validated = $request->validate(['query' => ['nullable', 'string', 'max:1000']]);
         $run = $service->generate($request->user(), $validated['query'] ?? null);
+        app(\App\Services\Notifier::class)->user($request->user(), 'jobs', 'Job matches updated', $run->matches()->count().' job matches were ranked against your verified evidence.', '/student/jobs', 'success');
 
         return response()->json($this->runData($run), 201);
     }

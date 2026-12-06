@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { RouterLink } from 'vue-router'
-import { ArrowUpRight, ShieldCheck, FileText, BriefcaseBusiness, Plus, FolderCheck, Layers3, Check, BookOpenCheck, Play, Sparkles, Code2, Award, Menu, X } from '@lucide/vue'
+import { ArrowUpRight, ShieldCheck, FileText, BriefcaseBusiness, Plus, FolderCheck, Layers3, Check, BookOpenCheck, Play, Sparkles, Code2, Award, Menu, X } from '@/lib/icons'
 import BrandLogo from '@/components/brand/BrandLogo.vue'
 import ProductVideo from '@/components/shared/ProductVideo.vue'
 const mobileMenu = ref(false)

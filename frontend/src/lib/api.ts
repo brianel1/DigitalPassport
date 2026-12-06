@@ -64,7 +64,17 @@ export async function apiRequest<T>(path: string, options: RequestInit = {}): Pr
     throw new ApiError(firstValidationError ?? body.message ?? 'The request could not be completed.', response.status, body.errors ?? {})
   }
 
-  return (await response.json()) as T
+  const data = (await response.json()) as T
+  announceChange(path, options.method)
+  return data
+}
+
+const quietPaths = ['/api/notifications', '/api/student/progress/visit', '/api/auth/', '/api/admin/settings/test', '/api/student/profile-shares/preview', '/api/assistant/']
+
+/** Tells open pages that saved data changed, so they reload in the background (see useAutoRefresh). */
+function announceChange(path: string, method = 'GET') {
+  if (method.toUpperCase() === 'GET' || quietPaths.some(prefix => path.startsWith(prefix))) return
+  window.dispatchEvent(new CustomEvent('app:data-changed', { detail: { path, method } }))
 }
 
 export function getApiHealth(): Promise<HealthResponse> {
@@ -100,6 +110,10 @@ export function registerUser(data: {
 
 export function logoutUser(): Promise<{ message: string }> {
   return apiRequest<{ message: string }>('/api/auth/logout', { method: 'POST', signal: AbortSignal.timeout(5000) })
+}
+
+export function changePassword(current: string, password: string, confirmation: string): Promise<{ message: string }> {
+  return apiRequest('/api/auth/password', { method: 'PUT', body: JSON.stringify({ current_password: current, password, password_confirmation: confirmation }) })
 }
 
 export function getCurrentUser(): Promise<User> {
@@ -692,3 +706,127 @@ export function deleteAssistantSession(id: number): Promise<{ message: string }>
 }
 
 export function createAssessmentVersion(id:number):Promise<Assessment>{return apiRequest(`/api/admin/assessments/${id}/versions`,{method:'POST'})}
+
+export interface AppNotificationItem {
+  id: string
+  category: string
+  title: string
+  body: string
+  url: string | null
+  level: 'info' | 'success' | 'warning' | 'error'
+  readAt: string | null
+  createdAt: string
+}
+export function getNotificationSummary(): Promise<{ unread: number; latest: AppNotificationItem[]; emailNotifications: boolean }> {
+  return apiRequest('/api/notifications/summary')
+}
+export function getNotifications(filter: 'all' | 'unread', page: number): Promise<{ data: AppNotificationItem[]; meta: { currentPage: number; lastPage: number; total: number; unread: number } }> {
+  return apiRequest(`/api/notifications?filter=${filter}&page=${page}`)
+}
+export function markNotificationRead(id: string): Promise<{ unread: number }> {
+  return apiRequest(`/api/notifications/${id}/read`, { method: 'POST' })
+}
+export function markAllNotificationsRead(): Promise<{ unread: number }> {
+  return apiRequest('/api/notifications/read-all', { method: 'POST' })
+}
+export function deleteNotification(id: string): Promise<{ unread: number }> {
+  return apiRequest(`/api/notifications/${id}`, { method: 'DELETE' })
+}
+export function updateNotificationPreferences(emailNotifications: boolean): Promise<{ emailNotifications: boolean }> {
+  return apiRequest('/api/notifications/preferences', { method: 'PUT', body: JSON.stringify({ email_notifications: emailNotifications }) })
+}
+
+export interface BillingState {
+  plan: 'free' | 'pro'
+  status: string | null
+  renewsAt: string | null
+  dailyLimit: number
+  usedToday: number
+  remainingToday: number | null
+  limits: { free: number; pro: number }
+  stripeConfigured: boolean
+  testMode: boolean
+  price: { amount: number; currency: string; interval: string }
+  hasCustomer: boolean
+  history: Array<{ type: string; summary: string; created_at: string }>
+}
+export const getBilling = (): Promise<BillingState> => apiRequest('/api/billing')
+export const startCheckout = (): Promise<{ url: string }> => apiRequest('/api/billing/checkout', { method: 'POST' })
+export const confirmCheckout = (sessionId: string): Promise<BillingState> => apiRequest('/api/billing/confirm', { method: 'POST', body: JSON.stringify({ session_id: sessionId }) })
+export const cancelSubscription = (): Promise<BillingState> => apiRequest('/api/billing/cancel', { method: 'POST' })
+export const resumeSubscription = (): Promise<BillingState> => apiRequest('/api/billing/resume', { method: 'POST' })
+export const openBillingPortal = (): Promise<{ url: string }> => apiRequest('/api/billing/portal', { method: 'POST' })
+
+export interface AiProviderInfo {
+  id: 'ollama' | 'antigravity'
+  label: string
+  available: boolean
+  models: Array<{ id: string; label: string }>
+  model: string | null
+  chatModel: string | null
+  hint: string
+}
+export interface AdminSettings {
+  provider: AiProviderInfo['id']
+  providers: AiProviderInfo[]
+  plans: { freeDailyAi: number; proDailyAi: number }
+}
+export const getAdminSettings = (refresh = false): Promise<AdminSettings> => apiRequest(`/api/admin/settings${refresh ? '?refresh=1' : ''}`)
+export function saveAdminSettings(data: { provider: string; model: string; chatModel: string | null; freeDailyAi: number; proDailyAi: number }): Promise<AdminSettings> {
+  return apiRequest('/api/admin/settings', { method: 'PUT', body: JSON.stringify({ provider: data.provider, model: data.model, chat_model: data.chatModel, free_daily_ai: data.freeDailyAi, pro_daily_ai: data.proDailyAi }) })
+}
+export const testAiModel = (provider: string, model: string): Promise<{ ok: boolean; message: string; seconds: number }> =>
+  apiRequest('/api/admin/settings/test', { method: 'POST', body: JSON.stringify({ provider, model }) })
+
+export interface SubscriptionOverview {
+  proCount: number
+  studentCount: number
+  subscribers: Array<{ id: number; name: string; email: string; status: string | null; renewsAt: string | null; source: 'stripe' | 'manual'; usedToday: number }>
+  events: Array<{ id: number; type: string; summary: string | null; created_at: string; name: string | null }>
+}
+export const getSubscriptions = (): Promise<SubscriptionOverview> => apiRequest('/api/admin/subscriptions')
+export const setStudentPlan = (id: number, plan: 'free' | 'pro'): Promise<SubscriptionOverview> => apiRequest(`/api/admin/users/${id}/plan`, { method: 'PUT', body: JSON.stringify({ plan }) })
+
+/** True when generated content came from an AI provider rather than a rule-based fallback. */
+export const isAiEngine = (engine?: string | null): boolean => !!engine && /^(ollama|antigravity):/.test(engine)
+
+type Labelled = { label: string; value: number }
+export interface AnalyticsKpi { key: string; label: string; value: number | null; unit: string; previous: number | null; better: 'up' | 'down'; hint: string; change: number | null }
+export interface AnalyticsInsight { title: string; detail: string; area: string }
+export interface AnalyticsData {
+  generatedAt: string
+  period: { days: number; from: string; to: string; unit: 'day' | 'week' | 'month'; label: string; programme: string | null; comparesWithPrevious: boolean }
+  filters: { programmes: string[] }
+  kpis: AnalyticsKpi[]
+  trend: Array<Record<string, string | number>>
+  funnel: Labelled[]
+  evidence: { byType: Array<{ type: string; label: string; pending: number; verified: number; rejected: number; verifiedRate: number | null; turnaroundHours: number | null }>; backlog: Labelled[]; oldestPendingDays: number }
+  skills: { top: Array<{ name: string; students: number; verified: number }>; categories: Labelled[]; proficiency: Labelled[]; demand: Array<{ key: string; name: string; listings: number; verifiedStudents: number }>; listingsScanned: number }
+  assessments: { byAssessment: Array<{ title: string; attempts: number; students: number; passRate: number | null; averageScore: number }>; scoreBands: Labelled[]; hardestQuestions: Array<{ question: string; assessment: string; answers: number; correctRate: number }>; attemptsInPeriod: number }
+  programmes: Array<{ programme: string; students: number; active: number; verifiedPerStudent: number; withEvidenceRate: number | null; passRate: number | null; cvs: number }>
+  engagement: { heatmap: number[][]; days: string[]; blocks: string[]; activeStudents: number; totalStudents: number; activeRate: number | null; actions: number; navChats: number }
+  ai: { completed: number; failed: number; successRate: number | null; aiOutputs: number; fallbackOutputs: number; engines: Labelled[]; byPlan: Labelled[] }
+  jobs: { sources: Labelled[]; relevant: number; notRelevant: number; averageTopScore: number | null }
+  plans: { pro: number; free: number; upgrades: number; ended: number }
+  insights: { good: AnalyticsInsight[]; attention: AnalyticsInsight[] }
+}
+const analyticsQuery = (days: number, programme: string | null, sections?: string[]) => {
+  const query = new URLSearchParams({ days: String(days) })
+  if (programme) query.set('programme', programme)
+  if (sections?.length) query.set('sections', sections.join(','))
+  return query.toString()
+}
+export const getAnalytics = (days: number, programme: string | null): Promise<AnalyticsData> => apiRequest(`/api/admin/analytics?${analyticsQuery(days, programme)}`)
+export async function downloadAnalyticsReport(days: number, programme: string | null, sections: string[]): Promise<void> {
+  const response = await authenticatedFetch(`/api/admin/analytics/report?${analyticsQuery(days, programme, sections)}`)
+  if (!response.ok) {
+    const body = (await response.json().catch(() => ({}))) as ErrorResponse
+    throw new ApiError(body.message ?? 'The report could not be created.', response.status)
+  }
+  const url = URL.createObjectURL(await response.blob())
+  const anchor = document.createElement('a')
+  anchor.href = url
+  anchor.download = `analytics-report-${new Date().toISOString().slice(0, 10)}.pdf`
+  anchor.click()
+  URL.revokeObjectURL(url)
+}

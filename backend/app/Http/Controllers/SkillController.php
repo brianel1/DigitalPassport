@@ -36,6 +36,7 @@ class SkillController extends Controller
         $this->ensureStudent($request);
         $validated = $this->validateSkill($request);
         $skill = $request->user()->skills()->create($validated);
+        app(\App\Services\Notifier::class)->admins('review', 'New skill to review', "{$request->user()->name} added the skill \"{$skill->name}\" for verification.", '/admin/reviews');
 
         return response()->json($this->skillData($skill->refresh()->load(['projects', 'certifications'])), 201);
     }
@@ -50,6 +51,7 @@ class SkillController extends Controller
             'reviewed_at' => null,
             'admin_remarks' => null,
         ]);
+        app(\App\Services\Notifier::class)->admins('review', 'Resubmitted skill to review', "{$request->user()->name} updated the skill \"{$skill->name}\" for verification.", '/admin/reviews');
 
         return response()->json($this->skillData($skill->refresh()->load(['projects', 'certifications'])));
     }

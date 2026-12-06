@@ -17,7 +17,8 @@ class EvidenceWorkflow
         $file = $request->file('evidence');
         $path = $file?->store('evidence/'.$request->user()->id, 'local');
         try {
-            return DB::transaction(function () use ($request, $record, $validated, $file, $path) {
+            $wasNew = ! $record->exists;
+            $saved = DB::transaction(function () use ($request, $record, $validated, $file, $path) {
                 if ($record->exists) $record = $record->newQuery()->whereKey($record->id)->lockForUpdate()->firstOrFail();
                 $oldSkills = $record->exists ? $record->skills()->pluck('skills.id')->all() : [];
                 if ($record->exists) {
@@ -39,10 +40,21 @@ class EvidenceWorkflow
                 $this->invalidateUnsupportedSkills($oldSkills);
                 return $record->refresh()->load(['evidenceFiles', 'skills', 'reviewer']);
             });
+            $this->notifySubmitted($request->user(), $saved, $wasNew);
+            return $saved;
         } catch (\Throwable $error) {
             if ($path) Storage::disk('local')->delete($path);
             throw $error;
         }
+    }
+
+    private function notifySubmitted($student, Model $record, bool $new): void
+    {
+        $type = strtolower(class_basename($record));
+        $name = $record->title ?? $record->name ?? ucfirst($type);
+        $notifier = app(Notifier::class);
+        $notifier->admins('review', $new ? 'New '.$type.' to review' : 'Resubmitted '.$type.' to review', "{$student->name} submitted the {$type} \"{$name}\" for verification.", '/admin/reviews');
+        $notifier->user($student, 'review', 'Submitted for verification', "Your {$type} \"{$name}\" is waiting for an administrator review.", '/student/'.($type === 'certification' ? 'certifications' : $type.'s'));
     }
 
     public function snapshot(Model $record): array

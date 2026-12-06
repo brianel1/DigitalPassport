@@ -31,6 +31,8 @@ export interface User {
   programme?: string
   matricNo?: string
   avatarUrl?: string
+  plan?: 'free' | 'pro'
+  emailNotifications?: boolean
   createdAt: string
 }
 

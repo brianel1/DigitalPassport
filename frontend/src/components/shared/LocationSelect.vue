@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { ChevronDown, MapPin } from '@lucide/vue'
+import { ChevronDown, MapPin } from '@/lib/icons'
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,

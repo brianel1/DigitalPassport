@@ -37,6 +37,7 @@ class ProfileShareController extends Controller
         abort_if(ProfileShare::where('user_id', $request->user()->id)->whereNull('revoked_at')->where('expires_at', '>', now())->count() >= 10, 422, 'You have 10 active links. Revoke an old link before creating another.');
         $token = Str::random(64);
         $share = ProfileShare::create(['user_id' => $request->user()->id, 'token_hash' => hash('sha256', $token), 'encrypted_token' => $token, 'selection' => $data['selection'], 'expires_at' => now()->addDays($data['days'] ?? 7)]);
+        app(\App\Services\Notifier::class)->user($request->user(), 'profile', 'Profile link created', 'A share link for your skills profile is active until '.$share->expires_at->timezone('Asia/Kuala_Lumpur')->format('j M Y, g:i A').'. You can revoke it at any time.', '/student/skills-profile');
         return response()->json($this->data($share), 201);
     }
     public function destroy(Request $request, ProfileShare $share)

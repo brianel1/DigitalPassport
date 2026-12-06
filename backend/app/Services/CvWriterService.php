@@ -12,7 +12,7 @@ class CvWriterService
 {
     use ExtractsJobSkills;
 
-    public function __construct(private readonly OllamaClient $ollama) {}
+    public function __construct(private readonly AiClient $ai) {}
 
     /**
      * @param array<string, mixed> $content
@@ -21,7 +21,7 @@ class CvWriterService
      */
     public function write(array $content, User $user, array $projectFacts, ?JobListing $targetJob = null): array
     {
-        if (!$this->ollama->isConfigured()) return ['content' => $content, 'written' => false];
+        if (!$this->ai->isConfigured()) return ['content' => $content, 'written' => false];
 
         $facts = [
             'programme' => $user->programme,
@@ -46,7 +46,7 @@ class CvWriterService
                 'index' => ['type' => 'integer'], 'bullets' => ['type' => 'array', 'items' => ['type' => 'string']],
             ]]],
         ]];
-        $response = $this->ollama->generateJson($system, $schema, 1400, [
+        $response = $this->ai->generateJson($system, $schema, 1400, [
             ['role' => 'system', 'content' => $system],
             ['role' => 'user', 'content' => 'FACTS: '.json_encode($facts, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)],
         ]);
@@ -76,7 +76,7 @@ class CvWriterService
         }
         // A small model sometimes answers for only the first project; ask again for each one it skipped.
         foreach (array_diff_key($projectFacts, $done) as $index => $project) {
-            $retry = $this->ollama->generateJson($system, ['type' => 'object', 'required' => ['bullets'], 'properties' => ['bullets' => ['type' => 'array', 'items' => ['type' => 'string']]]], 500, [
+            $retry = $this->ai->generateJson($system, ['type' => 'object', 'required' => ['bullets'], 'properties' => ['bullets' => ['type' => 'array', 'items' => ['type' => 'string']]]], 500, [
                 ['role' => 'system', 'content' => $system.' Return JSON {"bullets":[...]} with 3-4 bullets for this ONE project.'],
                 ['role' => 'user', 'content' => 'PROJECT FACTS: '.json_encode($project, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)],
             ]);

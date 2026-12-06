@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Moon, Sun } from '@lucide/vue'
+import { Moon, Sun } from '@/lib/icons'
 import { Button } from '@/components/ui/button'
 import { useTheme } from '@/composables/useTheme'
 

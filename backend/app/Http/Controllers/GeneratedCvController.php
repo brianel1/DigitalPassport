@@ -33,7 +33,9 @@ class GeneratedCvController extends Controller
         $targetJob = isset($validated['target_job_listing_id']) ? JobListing::findOrFail($validated['target_job_listing_id']) : null;
         abort_if($targetJob && (! $targetJob->fetched_at || $targetJob->fetched_at->lt(now()->subDays(14)) || $targetJob->expires_at?->isPast()), 422, 'This listing is stale. Refresh job matches first.');
         set_time_limit(420);
-        return response()->json($this->data($service->generate($request->user(), $targetJob, $validated['title'] ?? null)), 201);
+        $cv = $service->generate($request->user(), $targetJob, $validated['title'] ?? null);
+        app(\App\Services\Notifier::class)->user($request->user(), 'cv', 'CV created', "\"{$cv->title}\" is ready to review and download.", '/student/cv', 'success');
+        return response()->json($this->data($cv), 201);
     }
 
     public function update(Request $request, GeneratedCv $cv): JsonResponse
@@ -163,6 +165,7 @@ class GeneratedCvController extends Controller
         try {
             set_time_limit(240);
             [$content, $engine] = $intelligence->structure($text, $request->user());
+            app(\App\Services\Notifier::class)->user($request->user(), 'cv', 'CV organised', "\"{$cv->title}\" was organised into sections. Check the result before using it.", '/student/cv', 'success');
             $this->persistAiResult($cv, ['source_text' => $text, 'content' => $content, 'model_name' => $engine, 'analysis' => null, 'provenance' => [...($cv->provenance ?? []), 'structured_at' => now()->toISOString(), 'structure_model' => $engine, 'structure_method' => 'section-grounded-source-v2']]);
         } finally { $lock->release(); }
         return response()->json($this->data($cv->refresh()));
@@ -176,6 +179,7 @@ class GeneratedCvController extends Controller
         try {
             set_time_limit(240);
             $analysis = $intelligence->review($cv);
+            app(\App\Services\Notifier::class)->user($request->user(), 'cv', 'CV review ready', "The review of \"{$cv->title}\" is ready with strengths and suggestions.", '/student/cv', 'success');
             $this->persistAiResult($cv, ['analysis' => $analysis, 'provenance' => [...($cv->provenance ?? []), 'reviewed_at' => now()->toISOString(), 'review_model' => $analysis['engine'], 'review_method' => 'grounded-review-v1']]);
         } finally { $lock->release(); }
         return response()->json($this->data($cv->refresh()));

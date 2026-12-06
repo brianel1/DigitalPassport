@@ -1,10 +1,12 @@
 <script setup lang="ts">
+import { toast } from '@/composables/useToast'
+import { useAutoRefresh } from '@/composables/useAutoRefresh'
 import ListPagination from '@/components/shared/ListPagination.vue'
 import { usePagination } from '@/composables/usePagination'
 
 import { computed, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
-import { BookOpenCheck, CheckCircle2, Clock3, History, Trophy } from '@lucide/vue'
+import { BookOpenCheck, CheckCircle2, Clock3, History, Trophy } from '@/lib/icons'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -15,18 +17,18 @@ import { ApiError, getAssessments } from '@/lib/api'
 const assessments = ref<Assessment[]>([])
 const attempts = ref<AssessmentAttempt[]>([])
 const loading = ref(true)
-const error = ref('')
 const attemptedIds = computed(() => new Set(attempts.value.map((item) => item.assessmentId)))
 
 const {page,items:pagedAssessments,pageSize}=usePagination(assessments,6)
 const {page:historyPage,items:pagedAttempts}=usePagination(attempts,8)
+useAutoRefresh(async () => { try { const response = await getAssessments(); assessments.value = response.assessments; attempts.value = response.attempts } catch { /* Keep the current list. */ } })
 onMounted(async () => {
   try {
     const response = await getAssessments()
     assessments.value = response.assessments
     attempts.value = response.attempts
   } catch (cause) {
-    error.value = cause instanceof ApiError ? cause.message : 'Assessments could not be loaded.'
+    toast.error(cause instanceof ApiError ? cause.message : 'Assessments could not be loaded.')
   } finally {
     loading.value = false
   }
@@ -36,7 +38,6 @@ onMounted(async () => {
 <template>
   <div class="space-y-8">
     <div><h1 class="page-heading">Skill assessments</h1><p class="mt-1 text-muted-foreground">Validate your knowledge through structured objective assessments.</p></div>
-    <p v-if="error" class="text-sm font-medium text-destructive">{{ error }}</p>
     <p v-if="loading" class="text-sm text-muted-foreground">Loading assessments...</p>
 
     <section>
@@ -59,7 +60,7 @@ onMounted(async () => {
 
     <section>
       <div class="mb-4 flex items-center gap-2"><History class="size-5 text-primary" /><h2 class="font-semibold">Assessment history</h2></div>
-      <Card>
+      <Card class="py-0">
         <CardContent class="divide-y divide-border p-0">
           <div v-for="attempt in pagedAttempts" :key="attempt.id" class="grid gap-4 p-5 sm:grid-cols-[1fr_auto_180px] sm:items-center">
             <div><p class="font-medium">{{ attempt.assessmentTitle }}</p><p class="mt-1 text-xs text-muted-foreground">Completed {{ new Date(attempt.completedAt).toLocaleDateString('en-MY', { dateStyle: 'medium' }) }}</p></div>

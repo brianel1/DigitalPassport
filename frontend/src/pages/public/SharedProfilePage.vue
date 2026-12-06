@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
-import { Loader2 } from '@lucide/vue'
+import { Loader2 } from '@/lib/icons'
 import SharedProfileView from '@/components/shared/SharedProfileView.vue'
 import type { SharedProfileData } from '@/lib/sharing'
 const route=useRoute(), profile=ref<SharedProfileData|null>(null), error=ref(''), loading=ref(true)

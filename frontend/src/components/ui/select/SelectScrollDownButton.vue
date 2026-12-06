@@ -2,7 +2,7 @@
 import type { SelectScrollDownButtonProps } from 'reka-ui'
 
 import type { HTMLAttributes } from 'vue'
-import { ChevronDownIcon } from '@lucide/vue'
+import { ChevronDownIcon } from '@/lib/icons'
 import { reactiveOmit } from '@vueuse/core'
 import { cn } from 'cn'
 import { SelectScrollDownButton, useForwardProps } from 'reka-ui'

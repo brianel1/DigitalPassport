@@ -12,7 +12,8 @@ export const buttonVariants = cva(
         outline: 'border-border bg-background hover:bg-muted hover:text-foreground dark:bg-input/30 dark:border-input dark:hover:bg-input/50 aria-expanded:bg-muted aria-expanded:text-foreground',
         secondary: 'bg-secondary text-secondary-foreground hover:bg-secondary/80 aria-expanded:bg-secondary aria-expanded:text-secondary-foreground',
         ghost: 'hover:bg-muted hover:text-foreground dark:hover:bg-muted/50 aria-expanded:bg-muted aria-expanded:text-foreground',
-        destructive: 'border-destructive/20 bg-destructive/10 text-destructive hover:bg-destructive/20 focus-visible:ring-destructive/30',
+        // Colours come from compoundVariants: solid red for labelled buttons, soft red for icon-only buttons.
+        destructive: 'focus-visible:ring-destructive/30',
         success: 'bg-emerald-700 text-white hover:bg-emerald-800 focus-visible:ring-emerald-500/30 dark:bg-emerald-500 dark:text-emerald-950 dark:hover:bg-emerald-400',
         warning: 'bg-amber-500 text-amber-950 hover:bg-amber-400 focus-visible:ring-amber-500/30 dark:bg-amber-400 dark:text-amber-950 dark:hover:bg-amber-300',
         info: 'bg-primary text-primary-foreground hover:bg-primary/90',
@@ -29,6 +30,10 @@ export const buttonVariants = cva(
         'icon-lg': 'size-9',
       },
     },
+    compoundVariants: [
+      { variant: 'destructive', size: ['default', 'xs', 'sm', 'lg'], class: 'bg-destructive text-white hover:bg-destructive/90 dark:text-[#3b0a10]' },
+      { variant: 'destructive', size: ['icon', 'icon-xs', 'icon-sm', 'icon-lg'], class: 'border-destructive/20 bg-destructive/10 text-destructive hover:bg-destructive/20' },
+    ],
     defaultVariants: {
       variant: 'default',
       size: 'default',

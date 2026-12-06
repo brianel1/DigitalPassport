@@ -60,6 +60,8 @@ class StudentAssessmentController extends Controller
             $expired = now()->gt($attempt->started_at->copy()->addMinutes($attempt->assessment_snapshot['time_limit'])->addSeconds(10));
             return $this->finish($attempt, $validated['answers'], $expired);
         });
+        $title = $attempt->assessment_snapshot['title'] ?? 'Assessment';
+        app(\App\Services\Notifier::class)->user($request->user(), 'assessment', $attempt->passed ? 'Assessment passed' : 'Assessment result', "{$title}: ".(float) $attempt->percentage.'%'.($attempt->passed ? ' — passed.' : ' — not passed yet.'), '/student/assessments', $attempt->passed ? 'success' : 'info');
         return response()->json($this->attemptData($attempt->load('assessment')));
     }
 

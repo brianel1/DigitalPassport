@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, ref, watch } from 'vue'
-import { Check, CheckCircle2, Loader2 } from '@lucide/vue'
+import { Check, CheckCircle2, Loader2 } from '@/lib/icons'
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog'
 import NaviAvatar from './NaviAvatar.vue'
 const props = withDefaults(defineProps<{ active: boolean; title: string; detail?: string; step?: number; steps?: string[]; complete?: boolean }>(), { detail: 'Keep this page open. Your result will appear here when it is ready.', step: 0, steps: () => [], complete: false })

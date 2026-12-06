@@ -10,6 +10,36 @@ class AuthenticationTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_user_can_change_password_and_other_sessions_are_signed_out(): void
+    {
+        \Illuminate\Support\Facades\Notification::fake();
+        $user = User::factory()->create(['password' => 'old-password-1']);
+        $other = $user->createToken('web-app')->plainTextToken;
+        $current = $user->createToken('web-app')->plainTextToken;
+        $headers = ['Authorization' => 'Bearer '.$current];
+
+        $this->putJson('/api/auth/password', ['current_password' => 'wrong', 'password' => 'new-password-2', 'password_confirmation' => 'new-password-2'], $headers)
+            ->assertStatus(422)->assertJsonValidationErrors('current_password');
+        $this->putJson('/api/auth/password', ['current_password' => 'old-password-1', 'password' => 'short', 'password_confirmation' => 'short'], $headers)
+            ->assertStatus(422)->assertJsonValidationErrors('password');
+        $this->putJson('/api/auth/password', ['current_password' => 'old-password-1', 'password' => 'old-password-1', 'password_confirmation' => 'old-password-1'], $headers)
+            ->assertStatus(422)->assertJsonValidationErrors('password');
+        $this->putJson('/api/auth/password', ['current_password' => 'old-password-1', 'password' => 'new-password-2', 'password_confirmation' => 'different'], $headers)
+            ->assertStatus(422);
+
+        $this->putJson('/api/auth/password', ['current_password' => 'old-password-1', 'password' => 'new-password-2', 'password_confirmation' => 'new-password-2'], $headers)
+            ->assertOk()->assertJsonPath('message', 'Password updated. Other devices have been signed out.');
+
+        $this->assertTrue(\Illuminate\Support\Facades\Hash::check('new-password-2', $user->refresh()->password));
+        $this->assertSame(1, $user->tokens()->count());
+        $this->assertNull(\Laravel\Sanctum\PersonalAccessToken::findToken($other));
+        $this->assertNotNull(\Laravel\Sanctum\PersonalAccessToken::findToken($current));
+        \Illuminate\Support\Facades\Notification::assertSentTo($user, \App\Notifications\AppNotification::class, fn ($n) => $n->title === 'Password changed');
+        $this->postJson('/api/auth/login', ['email' => $user->email, 'password' => 'new-password-2'])->assertOk();
+        app('auth')->forgetGuards();
+        $this->putJson('/api/auth/password', [])->assertUnauthorized();
+    }
+
     public function test_student_can_register_and_receive_an_api_token(): void
     {
         $response = $this->postJson('/api/auth/register', [

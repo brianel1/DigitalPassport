@@ -89,7 +89,8 @@ class AdminReviewController extends Controller
             'remarks' => ['nullable', 'string', 'max:2000'],
         ]);
 
-        DB::transaction(function () use ($request, $type, $id, $validated) {
+        $reviewed = null;
+        DB::transaction(function () use ($request, $type, $id, $validated, &$reviewed) {
         $found = $this->findRecord($type, $id);
         $record = $found->newQuery()->whereKey($found->id)->lockForUpdate()->firstOrFail();
         abort_unless($record->status === 'pending', 409, 'This submission was already reviewed. Refresh the queue.');
@@ -124,7 +125,13 @@ class AdminReviewController extends Controller
                 'remarks' => $validated['remarks'] ?? null,
                 'record_snapshot' => app(\App\Services\EvidenceWorkflow::class)->snapshot($record),
             ]);
+            $reviewed = $record;
         });
+        $name = $reviewed->title ?? $reviewed->name ?? ucfirst($type);
+        $verified = $validated['decision'] === 'verified';
+        app(\App\Services\Notifier::class)->user($reviewed->user, 'review', $verified ? ucfirst($type).' verified' : ucfirst($type).' needs changes',
+            ($verified ? "Your {$type} \"{$name}\" was verified." : "Your {$type} \"{$name}\" was not verified.").($validated['remarks'] ?? null ? ' Reviewer note: '.$validated['remarks'] : ''),
+            '/student/'.($type === 'certification' ? 'certifications' : $type.'s'), $verified ? 'success' : 'warning');
 
         return response()->json(['message' => 'Submission review saved successfully.']);
     }

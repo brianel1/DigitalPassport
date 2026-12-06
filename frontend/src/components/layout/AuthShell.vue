@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { RouterLink } from 'vue-router'
-import { ArrowLeft, ArrowUpRight, ShieldCheck } from '@lucide/vue'
+import { ArrowLeft, ArrowUpRight, ShieldCheck } from '@/lib/icons'
 import BrandLogo from '@/components/brand/BrandLogo.vue'
 import ThemeToggle from '@/components/shared/ThemeToggle.vue'
 defineProps<{ register?: boolean }>()

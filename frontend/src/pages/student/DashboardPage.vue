@@ -4,7 +4,7 @@ import { visitStudentProgress, type StudentProgressResponse } from '@/lib/api'
 
 import { computed, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
-import { Award, BookOpenCheck, Check, ArrowRight, FolderKanban, Loader2, Sparkles, Clock3, Layers3, Circle, Plus } from '@lucide/vue'
+import { Award, BookOpenCheck, Check, ArrowRight, FolderKanban, Loader2, Sparkles, Clock3, Layers3, Circle, Plus } from '@/lib/icons'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Progress } from '@/components/ui/progress'

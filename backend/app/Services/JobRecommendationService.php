@@ -11,7 +11,7 @@ use Illuminate\Support\Str;
 
 class JobRecommendationService
 {
-    public function __construct(private readonly OllamaClient $ollama)
+    public function __construct(private readonly AiClient $ai)
     {
     }
 
@@ -45,10 +45,10 @@ class JobRecommendationService
                 'jobId' => $result['listing']->id, 'title' => $result['listing']->title, 'note' => $result['ai_note'],
             ])->values()->all();
             $ranked = $aiRanked->sortBy([['score','desc'],['localPriority','desc']])->values();
-            $modelName = 'ollama:'.$this->ollama->modelName();
+            $modelName = $this->ai->engine();
         }
 
-        return DB::transaction(function () use ($user, $verifiedSkills, $otherSkills, $projectTechnologies, $assessmentResults, $preference, $ranked, $modelName, $fingerprint, $picks) {
+        return DB::transaction(function () use ($user, $verifiedSkills, $otherSkills, $projectTechnologies, $assessmentResults, $preference, $ranked, $modelName, $fingerprint, $picks, $aiRanked) {
             $run = JobRecommendationRun::create([
                 'user_id' => $user->id,
                 'profile_snapshot' => [
@@ -61,7 +61,7 @@ class JobRecommendationService
                 'preference_snapshot' => $preference?->toArray(),
                 'model_name' => $modelName,
                 'status' => 'completed',
-                'ai_insights' => str_starts_with($modelName, 'ollama:') ? [
+                'ai_insights' => $aiRanked !== null ? [
                     'picks' => $picks,
                     'reviewedAt' => now()->toISOString(),
                 ] : null,
@@ -90,7 +90,7 @@ class JobRecommendationService
     /** @param Collection<int, array{listing: JobListing, score: float, matched: array<int, string>, missing: array<int, string>, explanation: string}> $ranked */
     private function rankWithAi(User $user, Collection $assessmentResults, Collection $ranked): ?Collection
     {
-        if (! $this->ollama->isConfigured() || $ranked->isEmpty()) {
+        if (! $this->ai->isConfigured() || $ranked->isEmpty()) {
             return null;
         }
 
@@ -116,7 +116,7 @@ class JobRecommendationService
             ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES).
             "\n\nJobs:\n".json_encode($jobs, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
 
-        $response = $this->ollama->generateJson($prompt, [
+        $response = $this->ai->generateJson($prompt, [
             'type' => 'object',
             'properties' => ['matches' => ['type' => 'array', 'items' => [
                 'type' => 'object',

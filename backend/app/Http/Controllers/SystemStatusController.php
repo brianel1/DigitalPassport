@@ -13,21 +13,11 @@ class SystemStatusController extends Controller
 {
     public function show(Request $request)
     {
-        $ai=Cache::remember('admin-ai-health',10,function(){
-            $model=config('services.ollama.model');
-            $status=['configured'=>filled($model),'reachable'=>false,'modelAvailable'=>false,'model'=>$model];
-            if(!filled($model))return $status;
-            try {
-                $response=Http::timeout(3)->get(rtrim(config('services.ollama.url'),'/').'/api/tags')->throw();
-                $status['reachable']=true;
-                $status['modelAvailable']=collect($response->json('models',[]))->contains(fn($m)=>in_array($m['name']??'entry',[$model,$model.':latest'],true));
-            } catch(\Throwable) {}
-            return $status;
-        });
+        $ai=Cache::remember('admin-ai-health',10,fn()=>app(\App\Services\AiClient::class)->status());
         $catalogue=app(\App\Services\JobCatalogue::class)->summary();
         $providers=collect(app(JobSyncService::class)->providers())->map(fn($provider)=>[
             'source'=>$provider->source(), 'configured'=>$provider->isConfigured(),
-            'method'=>$provider instanceof \App\Services\JobProviders\PublicHtmlJobProvider ? 'Public web pages · no API key' : 'Existing feed integration',
+            'method'=>match(true){$provider instanceof \App\Services\JobProviders\PublicHtmlJobProvider=>'Public web pages · no API key',$provider instanceof \App\Services\JobProviders\RemoteFeedJobProvider=>'Public remote-job feed · no API key',$provider instanceof \App\Services\JobProviders\CareerjetJobProvider || $provider instanceof \App\Services\JobProviders\JoobleJobProvider=>'Partner API · free key in backend/.env',default=>'Existing feed integration'},
             'freshListings'=>collect($catalogue['sources'])->firstWhere('source',$provider->source())['count'] ?? 0,
             'lastSync'=>DB::table('job_sync_runs')->where('source',$provider->source())->latest('id')->first(),
         ]);

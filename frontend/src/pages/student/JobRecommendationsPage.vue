@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { toast } from '@/composables/useToast'
 import DecimalInput from '@/components/shared/DecimalInput.vue'
 import LocationSelect from '@/components/shared/LocationSelect.vue'
 import { onMounted, reactive, ref, nextTick, computed, watch } from 'vue'
@@ -18,7 +19,7 @@ import {
   TriangleAlert,
   ChevronDown,
   Laptop,
-} from '@lucide/vue'
+} from '@/lib/icons'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -49,6 +50,7 @@ import {
   getLatestJobRecommendations,
   updateJobPreferences,
   saveJobFeedback,
+  isAiEngine,
 } from '@/lib/api'
 import type { JobRecommendationMatch, JobRecommendationResponse, GeneratedCvResponse } from '@/lib/api'
 
@@ -62,8 +64,6 @@ const modelName = ref('')
 const insights = ref<JobRecommendationResponse['aiInsights']>(null)
 const resultsHeading = ref<HTMLElement>()
 const feedbackBusy = ref<number | null>(null)
-const feedbackNotice = ref('')
-const error = ref('')
 const matches = ref<JobRecommendationMatch[]>([])
 const catalogue = ref<JobRecommendationResponse['catalogue']>()
 const sourceFilter = ref('all')
@@ -72,12 +72,18 @@ const filteredMatches = computed(() =>
     ? matches.value
     : matches.value.filter((match) => match.job.source === sourceFilter.value),
 )
-const sourceOptions = computed(() => [
-  { value: 'all', label: 'All sources' },
-  ...Array.from(new Set(matches.value.map((match) => match.job.source)))
-    .sort()
-    .map((source) => ({ value: source, label: sourceName(source) })),
-])
+// Every collected source is listed, so a source with no match for this search is visible instead of missing.
+const sourceOptions = computed(() => {
+  const counts = new Map<string, number>()
+  for (const match of matches.value) counts.set(match.job.source, (counts.get(match.job.source) ?? 0) + 1)
+  const sources = new Set([...(catalogue.value?.sources ?? []).map((item) => item.source), ...counts.keys()])
+  return [
+    { value: 'all', label: `All sources (${matches.value.length})` },
+    ...[...sources]
+      .sort((a, b) => (counts.get(b) ?? 0) - (counts.get(a) ?? 0) || sourceName(a).localeCompare(sourceName(b)))
+      .map((source) => ({ value: source, label: `${sourceName(source)} (${counts.get(source) ?? 0})` })),
+  ]
+})
 const { page, items: pagedMatches, pageSize } = usePagination(filteredMatches, 10)
 watch(sourceFilter, () => {
   page.value = 1
@@ -91,11 +97,9 @@ const baseCv = ref<number>(0)
 const tailorPhase = ref('')
 const tailorStep = ref(0)
 const tailorComplete = ref(false)
-const tailorError = ref('')
 async function openTailor(match: JobRecommendationMatch) {
   selectedJob.value = match
   tailorOpen.value = true
-  tailorError.value = ''
   documents.value = []
   baseCv.value = 0
   tailoring.value = true
@@ -103,8 +107,7 @@ async function openTailor(match: JobRecommendationMatch) {
     documents.value = (await getGeneratedCvs()).sort((a, b) => a.version - b.version)
     baseCv.value = documents.value.find((cv) => !cv.targetJob)?.id ?? 0
   } catch (cause) {
-    tailorError.value =
-      cause instanceof ApiError ? cause.message : 'Your CVs could not be loaded. Please reopen this dialog.'
+    toast.error(cause instanceof ApiError ? cause.message : 'Your CVs could not be loaded. Please reopen this dialog.')
   } finally {
     tailoring.value = false
   }
@@ -114,7 +117,6 @@ async function tailor() {
   const started = performance.now()
   tailorComplete.value = false
   tailoring.value = true
-  tailorError.value = ''
   tailorStep.value = 0
   tailorPhase.value = 'Creating a separate CV for this role…'
   let created: GeneratedCvResponse | null = null
@@ -132,9 +134,10 @@ async function tailor() {
     tailorOpen.value = false
     await router.push({ path: '/student/cv', query: { cv: created.id, view: 'review' } })
   } catch (cause) {
-    tailorError.value =
+    toast.error(
       (cause instanceof ApiError ? cause.message : 'The request could not finish.') +
-      (created ? ' Your new version is saved in Create / upload CV. Open it there to retry the review.' : '')
+        (created ? ' Your new version is saved in Create / upload CV. Open it there to retry the review.' : ''),
+    )
   } finally {
     tailoring.value = false
     tailorPhase.value = ''
@@ -188,7 +191,7 @@ onMounted(async () => {
     loadComplete.value = true
     await presentTaskResult(started, 900)
   } catch (cause) {
-    error.value = cause instanceof ApiError ? cause.message : 'Job recommendations could not be loaded.'
+    toast.error(cause instanceof ApiError ? cause.message : 'Job recommendations could not be loaded.')
   } finally {
     loading.value = false
   }
@@ -197,12 +200,11 @@ onMounted(async () => {
 async function generate() {
   if (generating.value || loading.value) return
   if (form.minimumSalary !== undefined && form.maximumSalary !== undefined && form.minimumSalary > form.maximumSalary) {
-    error.value = 'Maximum salary must be at least the minimum salary.'
+    toast.error('Maximum salary must be at least the minimum salary.')
     return
   }
   generating.value = true
   searchComplete.value = false
-  error.value = ''
   searchStep.value = 0
   searchPhase.value = 'Getting your search ready…'
   const started = performance.now()
@@ -231,7 +233,7 @@ async function generate() {
     modelName.value = response.modelName ?? ''
     insights.value = response.aiInsights
   } catch (cause) {
-    error.value = cause instanceof ApiError ? cause.message : 'The search could not finish. Please try again.'
+    toast.error(cause instanceof ApiError ? cause.message : 'The search could not finish. Please try again.')
   } finally {
     generating.value = false
     await nextTick()
@@ -241,14 +243,13 @@ async function generate() {
 async function feedback(match: JobRecommendationMatch, rating: 'relevant' | 'not_relevant', reason?: string) {
   if (feedbackBusy.value !== null) return
   feedbackBusy.value = match.id
-  feedbackNotice.value = ''
   try {
     await saveJobFeedback(match.job.id, rating, reason)
     match.feedback = rating
     match.feedbackReason = reason ?? null
-    feedbackNotice.value = 'Thanks — your feedback is saved.'
+    toast.success('Thanks — your feedback is saved.')
   } catch (cause) {
-    error.value = cause instanceof ApiError ? cause.message : 'Feedback could not be saved.'
+    toast.error(cause instanceof ApiError ? cause.message : 'Feedback could not be saved.')
   } finally {
     feedbackBusy.value = null
   }
@@ -273,6 +274,11 @@ function sourceName(source: string) {
     maukerja: 'Maukerja',
     remotive: 'Remotive',
     jooble: 'Jooble',
+    careerjet: 'Careerjet',
+    remoteok: 'Remote OK',
+    jobicy: 'Jobicy',
+    himalayas: 'Himalayas',
+    weworkremotely: 'We Work Remotely',
   }
   if (names[source]) return names[source]
   return source.charAt(0).toUpperCase() + source.slice(1)
@@ -294,9 +300,6 @@ function sourceName(source: string) {
       </div>
     </div>
 
-    <p v-if="error" role="alert" class="rounded-lg bg-destructive/10 p-3 text-sm font-medium text-destructive">{{
-      error
-    }}</p>
 
     <Card class="tone-card tone-blue">
       <CardHeader>
@@ -438,7 +441,7 @@ function sourceName(source: string) {
     />
     <div v-if="matches.length" class="space-y-4">
       <section
-        v-if="insights?.picks?.length && modelName.startsWith('ollama:')"
+        v-if="insights?.picks?.length && isAiEngine(modelName)"
         class="rounded-2xl border border-teal/30 bg-teal-soft p-5"
         ><h2 class="flex items-center gap-2 font-heading text-xl text-teal"
           ><Sparkles class="size-5" />Navi’s shortlist</h2
@@ -453,7 +456,7 @@ function sourceName(source: string) {
           ></div
         ></section
       >
-      <p v-else-if="modelName && !modelName.startsWith('ollama:')" class="rounded-xl border bg-accent p-4 text-sm"
+      <p v-else-if="modelName && !isAiEngine(modelName)" class="rounded-xl border bg-accent p-4 text-sm"
         >Your skills-based matches are ready. Navi’s AI shortlist is unavailable for this search.</p
       >
       <div class="flex flex-wrap items-center justify-between gap-3"
@@ -467,7 +470,7 @@ function sourceName(source: string) {
           ><Label for="job-source" class="mb-2 block">Job source</Label
           ><AppSelect id="job-source" v-model="sourceFilter" :options="sourceOptions" /></div
       ></div>
-      <Card v-for="match in pagedMatches" :key="match.id" class="overflow-hidden">
+      <Card v-for="match in pagedMatches" :key="match.id" class="overflow-hidden py-0">
         <CardContent class="grid gap-6 p-6 lg:grid-cols-[1fr_220px]">
           <div>
             <div class="flex flex-wrap items-start justify-between gap-3"
@@ -571,14 +574,14 @@ function sourceName(source: string) {
             ><span class="mr-1">Useful match?</span
             ><Button
               size="sm"
-              :variant="match.feedback === 'relevant' ? 'default' : 'outline'"
+              :variant="match.feedback === 'relevant' ? 'success' : 'outline'"
               :disabled="feedbackBusy !== null"
               :aria-pressed="match.feedback === 'relevant'"
               @click="feedback(match, 'relevant')"
               ><ThumbsUp class="size-3.5" />Yes</Button
             ><Button
               size="sm"
-              :variant="match.feedback === 'not_relevant' ? 'default' : 'outline'"
+              :variant="match.feedback === 'not_relevant' ? 'destructive' : 'outline'"
               :disabled="feedbackBusy !== null"
               :aria-pressed="match.feedback === 'not_relevant'"
               @click="feedback(match, 'not_relevant')"
@@ -603,7 +606,7 @@ function sourceName(source: string) {
       </Card>
       <ListPagination v-model:page="page" :total="filteredMatches.length" :page-size="pageSize" label="roles" />
     </div>
-    <Card v-else-if="!loading && !generating"
+    <Card class="py-0" v-else-if="!loading && !generating"
       ><CardContent class="p-10 text-center"
         ><BriefcaseBusiness class="mx-auto size-8 text-muted-foreground" /><p class="mt-3 font-medium"
           >No current matches yet</p
@@ -613,7 +616,6 @@ function sourceName(source: string) {
         ></CardContent
       ></Card
     >
-    <p v-if="feedbackNotice" role="status" class="text-sm text-success">{{ feedbackNotice }}</p>
     <TaskProgress
       :active="!!tailorPhase"
       :title="tailorPhase || 'Comparing current listings with your verified records…'"
@@ -658,10 +660,9 @@ function sourceName(source: string) {
           ]"
         /><p class="text-xs leading-6 text-muted-foreground"
           >Existing CVs stay unchanged. Save any pending CV edits before tailoring.</p
-        ><p v-if="tailorError" role="alert" class="text-sm text-destructive">{{ tailorError }}</p
         ><DialogFooter
           ><Button variant="outline" :disabled="tailoring" @click="tailorOpen = false">Cancel</Button
-          ><Button :disabled="tailoring" @click="tailor">{{
+          ><Button variant="success" :disabled="tailoring" @click="tailor">{{
             tailoring ? 'Preparing…' : 'Create & review version'
           }}</Button></DialogFooter
         ></DialogContent

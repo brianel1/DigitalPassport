@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { Button } from '@/components/ui/button'
-import { ChevronLeft, ChevronRight } from '@lucide/vue'
+import { ChevronLeft, ChevronRight } from '@/lib/icons'
 const props = withDefaults(defineProps<{ total: number; pageSize?: number; label?: string }>(), { pageSize: 8, label: 'records' })
 const page = defineModel<number>('page', { required: true })
 const pages = computed(() => Math.max(1, Math.ceil(props.total / props.pageSize)))

@@ -114,6 +114,7 @@ class AdminUserController extends Controller
         if (!$validated['is_active']) {
             $user->tokens()->delete();
         }
+        app(\App\Services\Notifier::class)->user($user, 'account', $user->is_active ? 'Account activated' : 'Account suspended', $user->is_active ? 'Your account is active again. You can sign in.' : 'An administrator suspended your account. Contact the administrator if you think this is a mistake.', $user->is_active ? '/login' : null, $user->is_active ? 'success' : 'error');
 
         return response()->json([
             'message' => $user->is_active ? 'Student account activated.' : 'Student account suspended.',

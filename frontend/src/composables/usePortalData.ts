@@ -155,3 +155,16 @@ function buildActivityFeed(
   items.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
   return items.slice(0, 10)
 }
+
+// Shared dashboard data reloads quietly after saves/reviews and when a real-time notification arrives.
+let invalidateTimer: number | undefined
+function invalidatePortalData() {
+  window.clearTimeout(invalidateTimer)
+  invalidateTimer = window.setTimeout(() => {
+    const data = usePortalData()
+    if (studentLoaded) void data.refreshStudentData()
+    if (adminLoaded) void data.refreshAdminData()
+  }, 300)
+}
+window.addEventListener('app:data-changed', invalidatePortalData)
+window.addEventListener('app:notification', invalidatePortalData)

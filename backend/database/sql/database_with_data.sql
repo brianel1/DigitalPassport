@@ -687,6 +687,9 @@ INSERT INTO `assessment_questions` (`id`,`assessment_id`,`question`,`options`,`c
 INSERT INTO `assessment_questions` (`id`,`assessment_id`,`question`,`options`,`correct_option`,`points`,`position`,`created_at`,`updated_at`) VALUES ('19','2','Which expression sorts results from highest to lowest value?','[\"ORDER BY score ASC\",\"ORDER BY score DESC\",\"GROUP BY score\",\"WHERE score DESC\"]','1','1','9','2026-12-06 17:50:00','2026-12-06 17:50:00');
 INSERT INTO `assessment_questions` (`id`,`assessment_id`,`question`,`options`,`correct_option`,`points`,`position`,`created_at`,`updated_at`) VALUES ('20','2','What does ROLLBACK do inside a transaction?','[\"Commits pending changes\",\"Undoes uncommitted changes\",\"Deletes the database\",\"Creates a backup\"]','1','1','10','2026-12-06 17:50:00','2026-12-06 17:50:00');
 
+-- Default administrator account: admin@utem.edu.my / admin123. Development use only.
+INSERT INTO `users` (`id`,`name`,`email`,`password`,`role`,`is_active`,`programme`,`matric_no`,`email_verified_at`,`email_notifications`,`plan`,`created_at`,`updated_at`) VALUES ('2','Skills & Career Admin','admin@utem.edu.my','$2y$10$0uuw7nSa9mLG6wFPgjt13.I5R8cbFDZZg1bLd6JR2NJswCyxTafVa','admin','1',NULL,NULL,'2026-11-16 08:00:00','1','free','2026-11-16 08:00:00','2026-11-16 08:00:00');
+
 -- FICTIONAL demo student: demo@utem.edu.my / demo123. Development use only.
 -- Includes profile, verified demo records, completed assessments and a general CV. NO jobs or matches.
 INSERT INTO `users` (`id`,`name`,`email`,`password`,`role`,`is_active`,`programme`,`matric_no`,`email_verified_at`,`created_at`,`updated_at`) VALUES ('1','Aina Rahman (Demo)','demo@utem.edu.my','$2y$10$DoYiufIOrnUJ9jAMracHveahyWKtZwZ/UMwoS94PWfeoVmphaVRRK','student','1','Bachelor of Computer Science (Software Development)','DEMO2026001','2026-11-16 08:00:00','2026-11-16 08:00:00','2026-11-16 08:00:00');

@@ -663,4 +663,7 @@ INSERT INTO `migrations` (`id`,`migration`,`batch`) VALUES (15,'2026_12_07_00000
 INSERT INTO `migrations` (`id`,`migration`,`batch`) VALUES (16,'2026_12_07_010000_create_notifications_table',8);
 INSERT INTO `migrations` (`id`,`migration`,`batch`) VALUES (17,'2026_12_07_020000_add_subscription_columns_to_users',8);
 
+-- Default administrator account: admin@utem.edu.my / admin123. Development use only.
+INSERT INTO `users` (`id`,`name`,`email`,`password`,`role`,`is_active`,`programme`,`matric_no`,`email_verified_at`,`email_notifications`,`plan`,`created_at`,`updated_at`) VALUES ('1','Skills & Career Admin','admin@utem.edu.my','$2y$10$0uuw7nSa9mLG6wFPgjt13.I5R8cbFDZZg1bLd6JR2NJswCyxTafVa','admin','1',NULL,NULL,'2026-11-16 08:00:00','1','free','2026-11-16 08:00:00','2026-11-16 08:00:00');
+
 SET FOREIGN_KEY_CHECKS = 1;
